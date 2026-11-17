@@ -254,4 +254,6 @@ All settings live in `_system\config.ps1`. Key values:
 - Markdown tables (e.g. the Players & Connections table) are rendered with padded, column-aligned
   cells so the raw `.md` source lines up visually even without a markdown previewer. A literal
   `|` in a player name would otherwise break a table column; it's rendered as the look-alike
-  character `¦` instead.
+  character `¦` instead. Likewise, placeholders such as `<n>`, `<x>` and `<map>` (which the AI can
+  echo into Findings text) are written as `‹n›`, `‹x›` and `‹map›` outside code spans, because
+  Obsidian would otherwise read them as HTML tags and stop rendering the rest of the report.

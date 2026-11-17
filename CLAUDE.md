@@ -164,6 +164,11 @@ morning run over the previous night's rotated log is named for the session it co
   `|` in a player name is replaced with the look-alike `¦` (not backslash-escaped `\|`) because
   some renderers (Obsidian) don't reliably honor `\|` escaping inside table cells and will still
   split the column on it — `¦` can never be mistaken for a column separator, in source or render.
+- **Angle brackets (`Protect-MdAngleBrackets`, added 2026-11-17):** the whole report string is passed
+  through it just before `Set-Content`. Outside backtick spans, any `<` followed by a letter or `/`
+  up to the next `>` (e.g. the digest placeholders `<x>`, `<n>`, `<map>`) becomes `‹…›`. A bare one
+  is parsed by Obsidian as an HTML tag and the report stops rendering markdown from there on (see
+  MEMORY CONFIRMED ROOT CAUSES). Code spans are left alone; tables are covered too.
 
 ## Known limitations
 

@@ -5,6 +5,15 @@ See `CLAUDE.md` for project-specific details.
 
 ## CONFIRMED ROOT CAUSES
 
+- **A bare `<n>` / `<x>` / `<map>` in report prose stops Obsidian rendering markdown (confirmed
+  2026-11-17).** The digest's signature placeholders (`Skipping <n> bytes of type <n>`) reach the
+  report through the AI's Findings text; outside backticks Obsidian reads them as HTML tags and the
+  rest of the report showed as raw markdown in both edit and reading view. First seen in the
+  2026-11-14 report (Finding #4 evidence); 11-07 and 11-16 had the same pattern. Confirmed by a copy
+  of the 11-14 report with only those two `<n>` swapped for `‹n›`, which rendered fully. Fixed by
+  `Protect-MdAngleBrackets` (see CHANGE LOG). Raw-byte checks (line endings, BOM, fences, `$`,
+  `%%`, non-ASCII) were all clean, so a file that looks fine in VS Code can still break in Obsidian.
+  If it recurs, search the report for `<[A-Za-z/]` outside backticks.
 - **Files showing as falsely "modified" after a branch switch (confirmed 2026-11-12).** The index
   stores LF but `core.autocrlf=true` checks files out as CRLF, so any LF edit left the file out of
   step (`open-items.md` blocked merges with "local changes would be overwritten"; diff against the
@@ -331,6 +340,13 @@ See `CLAUDE.md` for project-specific details.
 ## CHANGE LOG
 
 Newest first. Format: `- YYYY-MM-DD — what changed`.
+
+- 2026-11-17 — Added `Protect-MdAngleBrackets` (`fix/obsidian-angle-brackets`): every report now has
+  bare `<x>`/`<n>`/`<map>` placeholders outside backtick spans rewritten as `‹x›`/`‹n›`/`‹map›`
+  before it is written (see CONFIRMED ROOT CAUSES). The 2026-11-07, 11-14 and 11-16 reports were
+  patched in place with the same rewrite (no API re-run); tables in them now read `‹n›` too.
+  Function tested in Python only — no PowerShell on the dev machine; verify on the next scheduled
+  run or a `-Date <day> -Force` re-run.
 
 - 2026-11-12 — `Register-DailyTask.ps1` registers local-time triggers (daily and hourly; no UTC pin),
   so the tasks no longer shift an hour at DST changes (`fix/trigger-local-time`). Live tasks patched
