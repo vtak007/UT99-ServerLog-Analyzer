@@ -359,6 +359,8 @@ See `CLAUDE.md` for project-specific details.
 
 Newest first. Format: `- YYYY-MM-DD — what changed`.
 
+- 2026-11-30 — Added `Workspace Map.md` (`docs/workspace-map`), listed in the Key Files of
+  CLAUDE.md and README.
 - 2026-11-30 — `fix/igplus-flag-semantics`: the wording in the prompt, report note and docs now
   follows the IG+ source (netcode diagnostics, not anti-cheat). Dropped the `queue/clock` flag
   (it reflects Adaptive Buffering activity, not cheating), and `DetCounterMin` is clamped to at
