@@ -255,12 +255,40 @@ IGPlus: [JITTER-SUMMARY] lip moves=358588 lateMsAvg=6.8 lateMsMax=28 lateTicksAv
 IGPlus: [DET-SUMMARY] lip throws=0 translocates=0 landedApart=0 absorbed=0 throwApart=0 rejects=0 late=0 jumpDropped=0 lateSpot=0 shotRefused=0 shotUnbound=0 switchMismatch=0 clockHolds=0 hitShots=0 hitNoData=1 hitBoth=0 hitClientOnly=0 hitServerOnly=0 hitHeadDiff=0 hitDrawnDiff=0 hitDrawnRight=0 deadShots=0 deadShotHits=0 fireShared=0 fireMoved=0 eyeUsed=1 eyeRefused=0 eyeDiffAvg=0.015032 eyeDiffMax=0.015032 originFar=0 originGapMax=0.000000 ping=22 lostMoves=0 at=19:17:33
 ```
 
-- Each line covers **one player on one map**. A player who stays all evening gets one pair per map.
 - `at=` is the server's clock time when the line was written, so you can match it to a player's
   report ("around 21:15") or to a demo.
-- A DET line is skipped for a player whose counters are all 0.
 - The last line of a log can be cut off mid-way, because the server writes its log in 16 KB
   blocks. The analyzer ignores any summary line that lacks its closing `at=` field.
+
+### How often they are written
+
+**At most once per player per map**, as the IG+ source for this build confirms
+(`UTPure.Tick` and `bbPlayer.Destroyed` call `IGPlus_DetLogSummary`).
+
+**When**
+- **At the end of the match.** As soon as the game ends, IG+ goes through every player and writes
+  their summaries. That's why all players on a map share the same `at=` time.
+- **When a player leaves early.** A player who disconnects mid-map gets a summary right then,
+  covering the part of the map they played.
+
+**How often**
+- **At most once per connection.** A player's summary is written once and then marked as done.
+- Every map change starts a new connection in UT99, so the counters start from zero each map.
+- A short reconnect gets its own, small summary. For example, on 2026-11-29 lip had a line with
+  only 257 moves at 19:56:26.
+
+**Pairing**
+- The DET routine writes the JITTER line first, so the two normally appear together.
+- **JITTER is skipped** when the player sent no moves on that map.
+- **DET is skipped** when all of the player's counters are 0. On FMJ, `hitNoData` and `eyeUsed`
+  count every sniper shot, so a player who never fired the sniper gets a JITTER line and no DET
+  line.
+
+**Gaps**
+- If the server is killed mid-map (an NFO restart, a crash), nobody gets a summary for that map.
+
+**Typical volume.** lip played all evening on 2026-11-29 and got 8 JITTER lines. The whole day's
+log had 45 JITTER and 14 DET lines.
 
 ### `[JITTER-SUMMARY]`: how a player's moves arrive
 
