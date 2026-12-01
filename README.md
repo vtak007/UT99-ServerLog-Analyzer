@@ -242,6 +242,7 @@ All settings live in `_system\config.ps1`. Key values:
 | `_system\State\digest-history.json` | Trend history (day-over-day diffing) |
 | `_system\State\last-run.json` | Last-run metrics |
 | `FUTURE-FEATURES.md` | Backlog of deferred enhancements (4–9) |
+| `Workspace Map.md` | Developer orientation: where each pipeline stage lives and how the pieces connect |
 
 ---
 

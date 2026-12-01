@@ -9,6 +9,7 @@
 | 4    | Does it track manual vs NFO restarts               | Open — needs your manual-restart times           |
 | 6    | 14-day cleanup of run logs and WinSCP XMLs         | Deferred 2026-11-09                              |
 | 7    | NFO support message (3 questions)                  | Deferred 2026-11-12 — draft ready                |
+| 14   | Merge `docs/workspace-map`                         | Ready — waiting on your go-ahead                 |
 
 ## VERIFY
 
@@ -54,4 +55,4 @@ Items 8–13 are known limitations, not open work. They live in `CLAUDE.md` unde
 
 ## Git Actions Outstanding
 
-None.
+14. `docs/workspace-map`: merge to main, push, delete branch — waiting on your go-ahead.

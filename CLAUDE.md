@@ -24,6 +24,7 @@ of the same task (per global doc-update gating: after tested + approved).
 | `_system\Runlogs\run-*.log` | Per-run text logs |
 | `README.md` (project root) | User documentation |
 | `MEMORY.md` (project root) | Root causes, ruled-out theories, conventions, change log |
+| `Workspace Map.md` (project root) | Orientation: pipeline/symbol map, data stores, external pieces |
 | `open-items.md` (project root) | Open and deferred items plus pending git actions |
 | `.gitattributes` (project root) | Line endings: `*.md` LF, `*.ps1` CRLF (stops false "modified" files) |
 
