@@ -65,4 +65,4 @@ Items 8–13 are known limitations, not open work. They live in `CLAUDE.md` unde
 
 ## Git Actions Outstanding
 
-16. `docs/open-items-netstat-future`: merge to main, push, delete branch — waiting on your go-ahead.
+None.
