@@ -9,6 +9,8 @@
 | 4    | Does it track manual vs NFO restarts               | Open — needs your manual-restart times           |
 | 6    | 14-day cleanup of run logs and WinSCP XMLs         | Deferred 2026-11-09                              |
 | 7    | NFO support message (3 questions)                  | Deferred 2026-11-12 — draft ready                |
+| 14   | Per-player IG+ net/detection history               | Deferred 2026-11-30 — possible future            |
+| 15   | Server `tickMs` column in IG+ summary              | Deferred 2026-11-30 — possible future            |
 
 ## VERIFY
 
@@ -42,6 +44,15 @@
     3. **Low priority:** whether their `/Logs/server.yyyymmdd_hhmm.log` rotation script can be
        revived. Not required (see item 10), but it is the only thing that would close the
        restart-storm gap in item 11.
+14. Per-player IG+ net/detection history — **possible future, deferred 2026-11-30**. Store each
+    player's daily `NetStats` figures and flags in `digest-history.json`, so the report can mark
+    players who are flagged on several days, e.g. repeated `gaps>100ms low-loss` (lag-switch
+    pattern) or `eyeRefused`. A single day's flag is weak evidence.
+15. Server `tickMs` column — **possible future, deferred 2026-11-30**. Add IG+'s `tickMs`
+    (the server's average tick: 10 ms = 100 Hz) to the IG+ Net & Detection Summary, or a daily
+    min/max to the Health Dashboard, as a server-load check. It reached 13.2 at least once in
+    Nov 2026. Lateness rising for every player on the same day points at the server, not the
+    players.
 
 ## BLOCKED
 
