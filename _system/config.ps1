@@ -96,6 +96,9 @@ $Config = @{
         DetCounters    = @('rejects','late','jumpDropped','lateSpot','shotRefused','switchMismatch','clockHolds',
                            'hitClientOnly','hitServerOnly','hitHeadDiff','hitDrawnDiff','deadShotHits','fireMoved',
                            'originFar','eyeRefused','landedApart','throwApart')
+        # Day total a counter needs before it is flagged; counters not listed flag at 1.
+        # eyeRefused was non-zero 4 times in 10 days (Nov 2026), so one alone is noise.
+        DetCounterMin  = @{ eyeRefused = 2 }
     }
 
     # --- Reports -------------------------------------------------------------

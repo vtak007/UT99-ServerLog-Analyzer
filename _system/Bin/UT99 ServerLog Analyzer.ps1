@@ -384,7 +384,8 @@ function Get-NetStatSummary {
             LowLossPct = 0.05; EyeDiffMax = 25
             DetCounters = @('rejects','late','jumpDropped','lateSpot','shotRefused','switchMismatch','clockHolds',
                             'hitClientOnly','hitServerOnly','hitHeadDiff','hitDrawnDiff','deadShotHits','fireMoved',
-                            'originFar','eyeRefused','landedApart','throwApart') }
+                            'originFar','eyeRefused','landedApart','throwApart')
+            DetCounterMin = @{ eyeRefused = 2 } }   # per-counter day total needed to flag (default 1)
     if ($Config.NetStatFlags) { foreach ($k in $Config.NetStatFlags.Keys) { $t[$k] = $Config.NetStatFlags[$k] } }
 
     @(foreach ($a in $Dict.Values) {
@@ -402,7 +403,9 @@ function Get-NetStatSummary {
             }
         }
         if ($a.Queue -gt 0) { $flags.Add('queue/clock') }
-        foreach ($k in $t.DetCounters) { if ($a.Det[$k] -gt 0) { $flags.Add(('DET {0}={1}' -f $k, $a.Det[$k])) } }
+        foreach ($k in $t.DetCounters) {
+            $min = if ($t.DetCounterMin -and $t.DetCounterMin.ContainsKey($k)) { $t.DetCounterMin[$k] } else { 1 }
+            if ($a.Det[$k] -ge $min) { $flags.Add(('DET {0}={1}' -f $k, $a.Det[$k])) } }
         if ($a.EyeDiffMax -gt $t.EyeDiffMax) { $flags.Add(('eyeDiff max {0:0.#}' -f $a.EyeDiffMax)) }
         [pscustomobject]@{
             Name = $a.Name; Maps = [math]::Max($a.Maps, $a.DetMaps); Moves = [int64]$a.Moves
@@ -980,10 +983,12 @@ Guidance specific to this stack:
   comment on peakConcurrentPlayers and any reconnect churn.
 - Flag any genuine anti-cheat/integrity events (ACE/IG+ kicks, mismatches) as High+.
 - IGPLUS NET/DETECTION flags are heuristic outliers in IG+'s per-player timing and hit-check
-  statistics, not proof of cheating. High ping, timing spread or an occasional freeze is
-  connection quality. Raise a finding only for patterns that suggest manipulation:
-  "gaps>100ms ... low-loss" (moves held back, not lost), "queue/clock", or a DET counter. Even then, rate it Medium at most and
-  advise checking ACE logs and a demo.
+  statistics, not proof of cheating. The "timing", "late max", "freeze" and plain "gaps>100ms"
+  flags are connection quality: do NOT create a finding for them; at most mention them in
+  network_assessment. Raise a finding only for "gaps>100ms ... low-loss" (moves held back, not
+  lost), "queue/clock", a "DET <counter>" or "eyeDiff max" flag, rated Medium at most, advising
+  a check of ACE logs and a demo. The meaning of individual IG+ DET counters is undocumented:
+  do not explain what a counter detects; just name it and its count.
 - If a TREND section is present, comment on notable changes vs the previous run and call out
   any NEW SIGNATURES explicitly (a brand-new error type after an update deserves attention).
 - The server writes its log to disk in 16 KB blocks and restarts do not flush the last block,
