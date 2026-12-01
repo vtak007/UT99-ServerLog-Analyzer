@@ -5,6 +5,14 @@ See `CLAUDE.md` for project-specific details.
 
 ## CONFIRMED ROOT CAUSES
 
+- **IG+ `[DET-SUMMARY]` lines flooded the Anti-Cheat bucket (confirmed 2026-11-30).** Every DET
+  line carries a `rejects=0` field, which matched the anti-cheat keyword filter `\breject`. Each
+  player's whole line (~400 chars) therefore became its own anti-cheat signature: it was sent to
+  the API, listed in the report's Anti-Cheat table, and flagged as a NEW signature each day. The
+  11-29 report listed about 20 of them. **Fix:** route the summaries to `Add-NetStat` before the
+  keyword check. **Related:** a log captured mid-write ends mid-line, so the last summary can be
+  truncated. A truncated line read its missing `under2Ticks` as 0 and flagged asshatta with 20.7%,
+  so summaries without the closing `at=` field are now skipped.
 - **A bare `<n>` / `<x>` / `<map>` in report prose stops Obsidian rendering markdown (confirmed
   2026-11-17).** The digest's signature placeholders (`Skipping <n> bytes of type <n>`) reach the
   report through the AI's Findings text; outside backticks Obsidian reads them as HTML tags and the
@@ -341,6 +349,12 @@ See `CLAUDE.md` for project-specific details.
 
 Newest first. Format: `- YYYY-MM-DD — what changed`.
 
+- 2026-11-30 — Added the IG+ Net & Detection Summary (`feat/jitter-det-summary`):
+  `[JITTER-SUMMARY]`/`[DET-SUMMARY]` lines are summed per player (`Add-NetStat`,
+  `Get-NetStatSummary`) into one flagged table, with thresholds in `Config.NetStatFlags`. The API
+  gets one line naming the flagged players; the 2026-11-29 digest shrank 9,918 → 5,527 chars.
+  `eyeRefused` needs 2 or more in a day before it flags. The prompt keeps connection-quality
+  flags out of Findings.
 - 2026-11-17 — Added `Protect-MdAngleBrackets` (`fix/obsidian-angle-brackets`): every report now has
   bare `<x>`/`<n>`/`<map>` placeholders outside backtick spans rewritten as `‹x›`/`‹n›`/`‹map›`
   before it is written (see CONFIRMED ROOT CAUSES). The 2026-11-07, 11-14 and 11-16 reports were

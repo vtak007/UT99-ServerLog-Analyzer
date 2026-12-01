@@ -49,6 +49,12 @@ The report contains:
   deliberately absent from Recurring Warnings — they belong to Failed-to-Load Offenders below,
   which shows the same events with real names instead of `<x>` placeholders; a pointer line says
   how many were moved.
+- **IG+ Net & Detection Summary** — one row per player built from IG+'s per-map
+  `[JITTER-SUMMARY]`/`[DET-SUMMARY]` lines, summed across the day: moves, lateness, % within 2
+  ticks, longest gap, gaps over 100 ms, lost moves, ping, and outlier **Flags**. The raw lines are
+  never reproduced, and the API gets one line naming the flagged players only. Flags are leads,
+  not verdicts. The ones worth a closer look are `gaps>100ms low-loss` (moves held back, not
+  lost, as a lag switch would), `queue/clock` and any `DET` counter. Thresholds: `NetStatFlags`.
 - **Failed-to-Load Offenders** — every distinct `Failed to load "…"` message with its real
   package/object name kept verbatim (not bucketed to `<x>`) and an occurrence count, all
   offenders listed (uncapped). Surfaces exactly which packages/files the server is missing.
@@ -216,6 +222,7 @@ All settings live in `_system\config.ps1`. Key values:
 | `RawLogSubfolder` | `Raw Server Logs` | Subfolder (under `LocalLogFolder`) where raw logs are archived, kept separate from reports |
 | `ApiModel` | `claude-sonnet-4-6` | Anthropic model |
 | `MaxSignaturesPerBucket` | `25` | Caps digest size (token control) |
+| `NetStatFlags` | see `config.ps1` | Outlier thresholds for the IG+ Net & Detection Summary (timing, late, freeze, gaps, DET counters with per-counter minimums in `DetCounterMin`) |
 | `SuppressedFindingsMaps` | `CyberSpace`, `Temple[0O]fThe[wW]inds`, `CodexEvolved`, `AncientPhobos`, `DarkFortress` | Case-insensitive regex fragments; findings mentioning these maps are dropped from **Findings** (still shown in **Recommendations**) |
 
 ---
