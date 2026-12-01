@@ -124,6 +124,23 @@ See `CLAUDE.md` for project-specific details.
 
 ## RULED-OUT THEORIES
 
+- **"`hitShots=0` / `hitNoData` > 0 in every `[DET-SUMMARY]` means IG+ hit feedback is off"
+  (2026-11-30): false. This is by design on an all-weapons server.** In build `6fb37fce`, only
+  `ST_SuperShockRifle` (instagib) and `SA_SniperRifle` (NextSA) send the client's own hit
+  verdict. FMJ's sniper is `ST_SniperRifle`, whose `IGPlus_InstantHitFeedback()` returns
+  `false` ("needs this to be the only weapon carried"). Each of its shots therefore reaches
+  `IGPlus_HitCompare` with no client verdict and counts as `hitNoData`, so `hitNoData` is simply
+  the sniper shot count, and `eyeUsed` tracks it because the eye height is still sent.
+  `hitBoth`/`hitClientOnly`/`hitServerOnly`/`hitHeadDiff`/`hitDrawnDiff` will always be 0 on
+  FMJ. No setting changes this. `HitFeedbackMode=HFM_VisibleOnly` (server hit sounds only when
+  the victim is visible) is unrelated.
+  Checked against the server's `InstaGibPlus.ini` (copied locally 2026-11-30, untracked):
+  - `bEnableDeterministicTranslocator=True`, yet every translocator counter is 0, consistent
+    with no translocator use.
+  - `bEnableAdaptiveBuffering=False` and `JitterBoundingMode=JB_None`: IG+ currently does
+    nothing to smooth players whose moves arrive late or in clumps. Look here first if players
+    complain about warping.
+
 - **"`/System/server-old.log` appears only after a clean shutdown" (2026-11-09) — untestable, and
   the first attempt to test it used a bogus marker.** `Log: Close: Error while attempting to close
   socket.` is **not** a shutdown sequence: it is routine per-connection noise appearing 3,893–8,611
