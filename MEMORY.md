@@ -190,6 +190,16 @@ See `CLAUDE.md` for project-specific details.
 
 ## PROJECT CONVENTIONS
 
+- **IG+ source for the server's build (found 2026-11-30).** The server runs
+  `InstaGibPlus_next-netcode-6fb37fce`, which is commit `6fb37fce` (2026-11-26) on the
+  `next-netcode` branch of **github.com/rxut/InstaGibPlus**, a fork in Deaod/InstaGibPlus's
+  network. The `[JITTER-SUMMARY]` fields are documented in `bbPlayer.uc` comments above
+  `IGPlus_ABLogSummary`, `IGPlus_ABNoteArrival` and the `IGPlus_ABStat*` vars. The
+  `[DET-SUMMARY]` fields are documented above `IGPlus_DetLogSummary`, the `IGPlus_DetStat*` /
+  `IGPlus_HitStat*` vars and `IGPLUS_EYE_MAX_DIFF` (24uu). Adaptive Buffering is in the repo
+  README. Fetch a build's source with
+  `gh api repos/rxut/InstaGibPlus/tarball/<sha>` rather than guessing at field meanings. When
+  the server's IG+ package name changes, re-check these fields.
 - **An archive's filename does NOT tell you which side produced it.** `Save-SessionArchive` names
   every local archive `server.yyyymmdd_hhmm.log` from the log's own "Log file open" time — the same
   pattern NFO's `/Logs/` rotation script used, so the two are indistinguishable by name. Provenance
@@ -349,6 +359,10 @@ See `CLAUDE.md` for project-specific details.
 
 Newest first. Format: `- YYYY-MM-DD — what changed`.
 
+- 2026-11-30 — `fix/igplus-flag-semantics`: the wording in the prompt, report note and docs now
+  follows the IG+ source (netcode diagnostics, not anti-cheat). Dropped the `queue/clock` flag
+  (it reflects Adaptive Buffering activity, not cheating), and `DetCounterMin` is clamped to at
+  least 1.
 - 2026-11-30 — Added the IG+ Net & Detection Summary (`feat/jitter-det-summary`):
   `[JITTER-SUMMARY]`/`[DET-SUMMARY]` lines are summed per player (`Add-NetStat`,
   `Get-NetStatSummary`) into one flagged table, with thresholds in `Config.NetStatFlags`. The API
