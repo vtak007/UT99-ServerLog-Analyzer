@@ -930,7 +930,7 @@ function ConvertTo-DigestText {
         $flagged = @($ns | Where-Object { $_.Flags.Count -gt 0 })
         $null = $sb.AppendLine("")
         $null = $sb.AppendLine("IGPLUS NET/DETECTION SUMMARIES: $($ns.Count) players summarised, $($flagged.Count) flagged" +
-            $(if ($flagged.Count -gt 0) { ': ' + (($flagged | ForEach-Object { '{0} [{1}] ping~{2:0}' -f $_.Name, ($_.Flags -join '; '), $_.Ping }) -join ' | ') } else { '' }))
+            $(if ($flagged.Count -gt 0) { ': ' + (($flagged | ForEach-Object { '{0} [{1}] ping~{2:0}' -f (($_.Name -replace '[^\w\-\+\.\{\}\(\)]', '_') -replace '^(.{24}).+$', '$1'),($_.Flags -join '; '), $_.Ping }) -join ' | ') } else { '' }))
     }
     & $emit 'PACKAGE / VERSION'           $Digest.PackageIssues
     return $sb.ToString()
