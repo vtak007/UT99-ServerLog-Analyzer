@@ -352,7 +352,7 @@ function Add-NetStat {
         $Dict[$Name] = [pscustomobject]@{
             Name = $Name; Maps = 0; Moves = 0.0; LateWSum = 0.0; Under2WSum = 0.0
             LateMsMax = 0.0; GapMsMax = 0.0; Gaps100 = 0; LongMoves = 0; LostMoves = 0
-            PingSum = 0.0; PingN = 0; Queue = 0.0
+            PingSum = 0.0; PingN = 0
             DetMaps = 0; Det = @{}; EyeDiffMax = 0.0
         }
     }
@@ -366,8 +366,9 @@ function Add-NetStat {
         $a.GapMsMax  = [math]::Max($a.GapMsMax,  [double]$v['gapMsMax'])
         $a.Gaps100   += [int]$v['gaps100']; $a.LongMoves += [int]$v['longMoves']; $a.LostMoves += [int]$v['lostMoves']
         if ($v.ContainsKey('ping')) { $a.PingSum += $v['ping']; $a.PingN++ }
-        # Queue/clock-limiter fields: 0 for every player on record, so any value is an outlier.
-        foreach ($k in 'queuedMoves','stalls','overCapMs','delayMsMax') { $a.Queue += [double]$v[$k] }
+        # The queuedMoves/stalls/overCapMs/... fields are IG+ Adaptive Buffering activity: 0 while
+        # bEnableAdaptiveBuffering is off, routine for laggy players once it is on. Not a cheat
+        # signal, so they are not collected.
     } else {
         $a.DetMaps++
         foreach ($k in $v.Keys) { if ($a.Det.ContainsKey($k)) { $a.Det[$k] += $v[$k] } else { $a.Det[$k] = $v[$k] } }
@@ -402,9 +403,8 @@ function Get-NetStatSummary {
                 $flags.Add(('gaps>100ms ×{0}{1}' -f $a.Gaps100, $(if ($lossPct -lt $t.LowLossPct) { ' low-loss' } else { '' })))
             }
         }
-        if ($a.Queue -gt 0) { $flags.Add('queue/clock') }
         foreach ($k in $t.DetCounters) {
-            $min = if ($t.DetCounterMin -and $t.DetCounterMin.ContainsKey($k)) { $t.DetCounterMin[$k] } else { 1 }
+            $min = if ($t.DetCounterMin -and $t.DetCounterMin.ContainsKey($k)) { [math]::Max(1, [double]$t.DetCounterMin[$k]) } else { 1 }   # min below 1 would match players without the counter
             if ($a.Det[$k] -ge $min) { $flags.Add(('DET {0}={1}' -f $k, $a.Det[$k])) } }
         if ($a.EyeDiffMax -gt $t.EyeDiffMax) { $flags.Add(('eyeDiff max {0:0.#}' -f $a.EyeDiffMax)) }
         [pscustomobject]@{
@@ -982,13 +982,19 @@ Guidance specific to this stack:
   connectionOpens (includes server-browser pings) and playerSessions (actual joined players);
   comment on peakConcurrentPlayers and any reconnect churn.
 - Flag any genuine anti-cheat/integrity events (ACE/IG+ kicks, mismatches) as High+.
-- IGPLUS NET/DETECTION flags are heuristic outliers in IG+'s per-player timing and hit-check
-  statistics, not proof of cheating. The "timing", "late max", "freeze" and plain "gaps>100ms"
-  flags are connection quality: do NOT create a finding for them; at most mention them in
-  network_assessment. Raise a finding only for "gaps>100ms ... low-loss" (moves held back, not
-  lost), "queue/clock", a "DET <counter>" or "eyeDiff max" flag, rated Medium at most, advising
-  a check of ACE logs and a demo. The meaning of individual IG+ DET counters is undocumented:
-  do not explain what a counter detects; just name it and its count.
+- IGPLUS NET/DETECTION flags are outliers in IG+'s per-player netcode diagnostics (source:
+  IG+ next-netcode bbPlayer.uc), not anti-cheat output and not proof of cheating.
+  JITTER measures how a player's moves arrive: lateness is relative to that player's own best
+  arrival of the last 3-4 s (not ping); longMoves are client frame hitches; lostMoves are moves
+  that never arrived. The "timing", "late max", "freeze" and plain "gaps>100ms" flags are
+  connection quality: do NOT create a finding for them; at most mention them in
+  network_assessment. DET counters count client/server disagreements in IG+'s predicted
+  translocator, weapon fire and hit feedback; the server's result always wins.
+  eyeRefused = shots whose client-reported eye height was more than 24 units from the server's,
+  so the server used its own (IG+ designed this check against lying clients).
+  Raise a finding only for "gaps>100ms ... low-loss" (moves arriving late in clumps but not
+  lost, the lag-switch pattern), a "DET <counter>" or an "eyeDiff max" flag. Rate it Medium at most and
+  advise checking ACE logs and a demo. Do not attribute meanings to counters beyond these.
 - If a TREND section is present, comment on notable changes vs the previous run and call out
   any NEW SIGNATURES explicitly (a brand-new error type after an update deserves attention).
 - The server writes its log to disk in 16 KB blocks and restarts do not flush the last block,
@@ -1361,7 +1367,7 @@ function New-ServerLogReport {
         $null = $sb.Append((Format-MdTable -Headers @('Player','Maps','Moves','Late avg / max ms','≤2 ticks','Max gap ms','Gaps >100ms','Lost','Ping','Flags') -Aligns @('L','R','R','R','R','R','R','R','R','L') -Rows @($nsRows)))
         $null = $sb.Append($A)
         $flaggedN = @($ns | Where-Object { $_.Flags.Count -gt 0 }).Count
-        $null = $sb.Append('> [!note] Summed across each player''s maps from IG+ `[JITTER-SUMMARY]`/`[DET-SUMMARY]` lines (' + $flaggedN + ' of ' + $ns.Count + ' flagged). A flag is a lead, not a verdict: high ping and occasional freezes are usually connection quality. Patterns worth a closer look are **gaps>100ms low-loss** (moves held back, not lost, as a lag switch would), **queue/clock**, and any **DET** counter. Check those against ACE and a demo. Thresholds: `NetStatFlags` in `config.ps1`.'+$A+$A)
+        $null = $sb.Append('> [!note] Summed across each player''s maps from IG+ `[JITTER-SUMMARY]`/`[DET-SUMMARY]` lines (' + $flaggedN + ' of ' + $ns.Count + ' flagged). These are IG+ netcode diagnostics, not anti-cheat output, so a flag is a lead, not a verdict. Lateness is measured against the player''s own best arrival of the last few seconds, and high ping, timing spread or an occasional freeze is usually connection quality. Worth a closer look: **gaps>100ms low-loss** (moves arriving late in clumps but not lost, as a lag switch would cause), **eyeRefused** (the client reported an eye height more than 24 units from the server''s, so the server used its own), and other **DET** counters (rare client/server disagreements in translocator, fire or hit prediction). Check those against ACE and a demo. Thresholds: `NetStatFlags` in `config.ps1`.'+$A+$A)
     } else {
         $null = $sb.Append('_No IG+ JITTER/DET summaries in this log._'+$A+$A)
     }
