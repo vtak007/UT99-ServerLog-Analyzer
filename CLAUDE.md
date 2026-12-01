@@ -173,9 +173,14 @@ morning run over the previous night's rotated log is named for the session it co
   DET line matches `\breject`, and before this change each player's whole line became its own
   anti-cheat signature. A summary line with no closing `at=` field was cut off by a mid-line log
   end, and is skipped so its missing fields aren't read as 0. The prompt keeps the
-  connection-quality flags (`timing`, `late max`, `freeze`, plain `gaps>100ms`) out of Findings,
-  and tells the model not to explain what a DET counter detects, because no IG+ documentation is
-  available locally.
+  connection-quality flags (`timing`, `late max`, `freeze`, plain `gaps>100ms`) out of Findings.
+  The field meanings in the prompt and report come from the IG+ source (see MEMORY PROJECT
+  CONVENTIONS). Both lines are **netcode diagnostics, not anti-cheat output**. JITTER exists to tune
+  Adaptive Buffering, and DET counts client/server prediction disagreements. **Do not flag the
+  queue fields** (`queuedMoves`, `stalls`, `overCapMs`, …): they are Adaptive Buffering activity,
+  0 while `bEnableAdaptiveBuffering` is off and routine for laggy players once it is on.
+  `DetCounterMin` values are clamped to at least 1. A value of 0 would match players who don't
+  have the counter at all (`$null -ge 0`).
 - **Angle brackets (`Protect-MdAngleBrackets`, added 2026-11-17):** the whole report string is passed
   through it just before `Set-Content`. Outside backtick spans, any `<` followed by a letter or `/`
   up to the next `>` (e.g. the digest placeholders `<x>`, `<n>`, `<map>`) becomes `‹…›`. A bare one

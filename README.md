@@ -52,9 +52,13 @@ The report contains:
 - **IG+ Net & Detection Summary** — one row per player built from IG+'s per-map
   `[JITTER-SUMMARY]`/`[DET-SUMMARY]` lines, summed across the day: moves, lateness, % within 2
   ticks, longest gap, gaps over 100 ms, lost moves, ping, and outlier **Flags**. The raw lines are
-  never reproduced, and the API gets one line naming the flagged players only. Flags are leads,
-  not verdicts. The ones worth a closer look are `gaps>100ms low-loss` (moves held back, not
-  lost, as a lag switch would), `queue/clock` and any `DET` counter. Thresholds: `NetStatFlags`.
+  never reproduced, and the API gets one line naming the flagged players only. These are IG+
+  netcode diagnostics, not anti-cheat output, so flags are leads, not verdicts. The ones worth a
+  closer look are `gaps>100ms low-loss` (moves arriving late in clumps but not lost, as a lag
+  switch would cause), `eyeRefused` (the client's eye height was more than 24 units from the
+  server's) and other `DET` counters (client/server prediction disagreements). Thresholds: `NetStatFlags`.
+  IG+'s Adaptive Buffering queue fields are not used, because they become routine for any
+  laggy player once `bEnableAdaptiveBuffering` is switched on.
 - **Failed-to-Load Offenders** — every distinct `Failed to load "…"` message with its real
   package/object name kept verbatim (not bucketed to `<x>`) and an occurrence count, all
   offenders listed (uncapped). Surfaces exactly which packages/files the server is missing.
