@@ -200,6 +200,27 @@ See `CLAUDE.md` for project-specific details.
   README. Fetch a build's source with
   `gh api repos/rxut/InstaGibPlus/tarball/<sha>` rather than guessing at field meanings. When
   the server's IG+ package name changes, re-check these fields.
+  Links pinned to the build commit (line ranges are valid only for `6fb37fce`):
+  - JITTER field comment, above `IGPlus_ABLogSummary`:
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/Classes/bbPlayer.uc#L7465-L7503
+  - JITTER per-move counting (`IGPlus_ABNoteArrival`):
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/Classes/bbPlayer.uc#L7425-L7463
+  - Adaptive Buffering tuning constants and `IGPlus_ABStat*` vars:
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/Classes/bbPlayer.uc#L766-L843
+  - README, `bEnableAdaptiveBuffering`:
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/README.md#benableadaptivebuffering
+  - DET field comment, above `IGPlus_DetLogSummary`:
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/Classes/bbPlayer.uc#L6199-L6243
+  - DET translocator/weapon/hit counter vars:
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/Classes/bbPlayer.uc#L535-L594
+  - Eye check (`IGPLUS_EYE_MAX_DIFF` = 24):
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/Classes/bbPlayer.uc#L603-L626
+  - `originFar` / `IGPlus_DetLostMoves` vars:
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/Classes/bbPlayer.uc#L494-L519
+  - Where the summaries are written at match end (`UTPure.uc`):
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/Classes/UTPure.uc#L577
+  - Deterministic-netcode design doc:
+    https://github.com/rxut/InstaGibPlus/blob/6fb37fced933ff89daa9330c08d5a916c3e5c2b0/Docs/DETERMINISTIC-NETCODE.md
 - **An archive's filename does NOT tell you which side produced it.** `Save-SessionArchive` names
   every local archive `server.yyyymmdd_hhmm.log` from the log's own "Log file open" time — the same
   pattern NFO's `/Logs/` rotation script used, so the two are indistinguishable by name. Provenance
