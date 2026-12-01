@@ -80,6 +80,24 @@ $Config = @{
         'skin'
     )
 
+    # --- IG+ JITTER/DET outlier flags -----------------------------------------
+    # Thresholds for the "IG+ Net & Detection Summary" table. Per-player figures are summed
+    # across a day's maps. Defaults were set from 10 days of logs (Nov 2026), so a normal day
+    # flags almost nobody. Any key left out keeps its built-in default (Get-NetStatSummary).
+    NetStatFlags = @{
+        MinMoves       = 2000    # JITTER flags need at least this many moves (skips brief joins)
+        Under2TicksMin = 97      # flag if fewer than this % of moves arrive within 2 ticks
+        LateMsMax      = 250     # flag if any move arrived later than this (ms)
+        FreezeMs       = 1000    # flag a single gap in moves this long or longer (ms)
+        Gaps100Min     = 10      # flag this many gaps >100 ms; adds 'low-loss' when lost moves < LowLossPct
+        LowLossPct     = 0.05
+        EyeDiffMax     = 25      # flag DET eyeDiffMax above this (max seen so far: 20.5)
+        # DET counters that have been 0 (or nearly) for everyone; any non-zero total is flagged.
+        DetCounters    = @('rejects','late','jumpDropped','lateSpot','shotRefused','switchMismatch','clockHolds',
+                           'hitClientOnly','hitServerOnly','hitHeadDiff','hitDrawnDiff','deadShotHits','fireMoved',
+                           'originFar','eyeRefused','landedApart','throwApart')
+    }
+
     # --- Reports -------------------------------------------------------------
     # If $true, opens the report when the script finishes a non-scheduled run.
     # Has no effect when run by Task Scheduler.

@@ -339,6 +339,81 @@ function Add-Signature {
     }
 }
 
+function Add-NetStat {
+    # Folds one IGPlus [JITTER-SUMMARY] or [DET-SUMMARY] line (one per player per map) into a
+    # per-player aggregate. Only these aggregates reach the API and the report - never the lines.
+    param([hashtable]$Dict, [string]$Kind, [string]$Name, [string]$Fields)
+    # A log captured mid-write ends mid-line; a summary cut short (no closing 'at=' field) would
+    # read its missing fields as 0 (e.g. under2Ticks=0%), so it is skipped.
+    if ($Fields -notmatch '\bat=\d') { return }
+    $v = @{}
+    foreach ($m in [regex]::Matches($Fields, '(\w+)=(-?[\d.]+)%?')) { $v[$m.Groups[1].Value] = [double]$m.Groups[2].Value }
+    if (-not $Dict.ContainsKey($Name)) {
+        $Dict[$Name] = [pscustomobject]@{
+            Name = $Name; Maps = 0; Moves = 0.0; LateWSum = 0.0; Under2WSum = 0.0
+            LateMsMax = 0.0; GapMsMax = 0.0; Gaps100 = 0; LongMoves = 0; LostMoves = 0
+            PingSum = 0.0; PingN = 0; Queue = 0.0
+            DetMaps = 0; Det = @{}; EyeDiffMax = 0.0
+        }
+    }
+    $a = $Dict[$Name]
+    if ($Kind -eq 'JITTER') {
+        $mv = [double]$v['moves']
+        $a.Maps++; $a.Moves += $mv
+        $a.LateWSum   += $mv * [double]$v['lateMsAvg']
+        $a.Under2WSum += $mv * [double]$v['under2Ticks']
+        $a.LateMsMax = [math]::Max($a.LateMsMax, [double]$v['lateMsMax'])
+        $a.GapMsMax  = [math]::Max($a.GapMsMax,  [double]$v['gapMsMax'])
+        $a.Gaps100   += [int]$v['gaps100']; $a.LongMoves += [int]$v['longMoves']; $a.LostMoves += [int]$v['lostMoves']
+        if ($v.ContainsKey('ping')) { $a.PingSum += $v['ping']; $a.PingN++ }
+        # Queue/clock-limiter fields: 0 for every player on record, so any value is an outlier.
+        foreach ($k in 'queuedMoves','stalls','overCapMs','delayMsMax') { $a.Queue += [double]$v[$k] }
+    } else {
+        $a.DetMaps++
+        foreach ($k in $v.Keys) { if ($a.Det.ContainsKey($k)) { $a.Det[$k] += $v[$k] } else { $a.Det[$k] = $v[$k] } }
+        $a.EyeDiffMax = [math]::Max($a.EyeDiffMax, [double]$v['eyeDiffMax'])
+    }
+}
+
+function Get-NetStatSummary {
+    # Turns the per-player aggregates into table rows with outlier flags. Thresholds come from
+    # Config.NetStatFlags; the defaults below were set from 10 days of logs (Nov 2026) so a
+    # normal day flags almost nobody. A flag is a lead to look at, not a verdict.
+    param([hashtable]$Dict)
+    $t = @{ MinMoves = 2000; Under2TicksMin = 97; LateMsMax = 250; FreezeMs = 1000; Gaps100Min = 10
+            LowLossPct = 0.05; EyeDiffMax = 25
+            DetCounters = @('rejects','late','jumpDropped','lateSpot','shotRefused','switchMismatch','clockHolds',
+                            'hitClientOnly','hitServerOnly','hitHeadDiff','hitDrawnDiff','deadShotHits','fireMoved',
+                            'originFar','eyeRefused','landedApart','throwApart') }
+    if ($Config.NetStatFlags) { foreach ($k in $Config.NetStatFlags.Keys) { $t[$k] = $Config.NetStatFlags[$k] } }
+
+    @(foreach ($a in $Dict.Values) {
+        $lateAvg = if ($a.Moves -gt 0) { $a.LateWSum / $a.Moves } else { 0 }
+        $under2  = if ($a.Moves -gt 0) { $a.Under2WSum / $a.Moves } else { 100 }
+        $lossPct = if ($a.Moves -gt 0) { 100.0 * $a.LostMoves / $a.Moves } else { 0 }
+        $flags = [System.Collections.Generic.List[string]]::new()
+        if ($a.Moves -ge $t.MinMoves) {
+            if ($under2 -lt $t.Under2TicksMin)  { $flags.Add(('timing {0:0.#}% ≤2 ticks' -f $under2)) }
+            if ($a.LateMsMax -gt $t.LateMsMax)  { $flags.Add(('late max {0:0}ms' -f $a.LateMsMax)) }
+            if ($a.GapMsMax -ge $t.FreezeMs)    { $flags.Add(('freeze {0:0}ms' -f $a.GapMsMax)) }
+            if ($a.Gaps100 -ge $t.Gaps100Min) {
+                # Many long gaps with almost no lost moves = packets held, not dropped.
+                $flags.Add(('gaps>100ms ×{0}{1}' -f $a.Gaps100, $(if ($lossPct -lt $t.LowLossPct) { ' low-loss' } else { '' })))
+            }
+        }
+        if ($a.Queue -gt 0) { $flags.Add('queue/clock') }
+        foreach ($k in $t.DetCounters) { if ($a.Det[$k] -gt 0) { $flags.Add(('DET {0}={1}' -f $k, $a.Det[$k])) } }
+        if ($a.EyeDiffMax -gt $t.EyeDiffMax) { $flags.Add(('eyeDiff max {0:0.#}' -f $a.EyeDiffMax)) }
+        [pscustomobject]@{
+            Name = $a.Name; Maps = [math]::Max($a.Maps, $a.DetMaps); Moves = [int64]$a.Moves
+            LateAvg = $lateAvg; LateMax = $a.LateMsMax; Under2 = $under2; GapMax = $a.GapMsMax
+            Gaps100 = $a.Gaps100; Lost = $a.LostMoves
+            Ping = if ($a.PingN -gt 0) { $a.PingSum / $a.PingN } else { $null }
+            Flags = @($flags)
+        }
+    }) | Sort-Object @{ Expression = { $_.Flags.Count -gt 0 }; Descending = $true }, @{ Expression = 'Moves'; Descending = $true }
+}
+
 function Get-WarningSignature {
     param([string]$Msg)
     $s = $Msg
@@ -359,6 +434,7 @@ function Get-ServerLogDigest {
 
     $tagHist = [ordered]@{}
     $warnDict = @{}; $swDict = @{}; $errDict = @{}; $acDict = @{}; $pkgDict = @{}
+    $netStats = @{}       # player -> IGPlus JITTER/DET aggregate (Add-NetStat)
     $failLoadDict = @{}   # verbatim 'Failed to load "<name>": ...' messages, real names kept, counted
     $maps = [System.Collections.Generic.List[string]]::new()
     $mapSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -478,7 +554,13 @@ function Get-ServerLogDigest {
                 if ($cur) { $cur.ScriptWarnings++ }
             }
             '^(UTPure|IGPlus|NSC)$' {
-                if ($body -match '(?i)\b(kick|ban|cheat|exploit|violation|mismatch|illegal|reject|fail)') {
+                # IG+ per-player net/detection summaries are aggregated, not signatured: before this,
+                # every DET-SUMMARY line matched 'reject' (its 'rejects=' field) and landed in the
+                # anti-cheat bucket as one long signature per player.
+                if ($tag -eq 'IGPlus' -and $body -match '^\[(JITTER|DET)-SUMMARY\]\s+(\S+)\s+(.*)$') {
+                    Add-NetStat $netStats $matches[1] $matches[2] $matches[3]
+                }
+                elseif ($body -match '(?i)\b(kick|ban|cheat|exploit|violation|mismatch|illegal|reject|fail)') {
                     Add-Signature $acDict ($tag + ': ' + (Get-WarningSignature $body)) $body $currentMap
                 }
             }
@@ -655,7 +737,8 @@ function Get-ServerLogDigest {
         ErrorTotal     = ($errDict.Values   | Measure-Object -Property Count -Sum).Sum
         MapIssues      = $mapIssuesList
         Players        = $players
-        Network        = [pscustomobject]@{
+        NetStats       = @(Get-NetStatSummary $netStats)
+        Network       = [pscustomobject]@{
             Opens = $netOpens; Closes = $netCloses; UniqueIPs = $ipSet.Count
             Disconnects = $disconnects; Timeouts = $timeouts
             PlayerSessions = $playerSessions; UniquePlayers = $players.Count; PeakConcurrent = $peak
@@ -713,7 +796,9 @@ function Get-Trend {
     $resolved = @()
     if ($prev -and $prev.signatures) {
         # Skip empty keys ("sw|") already stored in older history entries.
-        foreach ($p in $prev.signatures.PSObject.Properties) { if ($p.Name -notmatch '\|$' -and -not $curSigs.Contains($p.Name)) { $resolved += $p.Name } }
+        # Also skip IG+ JITTER/DET summary lines: older history stored them as anti-cheat
+        # signatures; they are aggregated separately now, so they never "resolve".
+        foreach ($p in $prev.signatures.PSObject.Properties) { if ($p.Name -notmatch '\|$' -and $p.Name -notmatch '\[(JITTER|DET)-SUMMARY\]' -and -not $curSigs.Contains($p.Name)) { $resolved += $p.Name } }
     }
 
     $delta = {
@@ -838,6 +923,15 @@ function ConvertTo-DigestText {
     & $emit 'SCRIPT WARNINGS (AccessedNone etc.)' $Digest.ScriptWarnings
     & $emit 'WARNINGS'                    $Digest.Warnings
     & $emit 'ANTI-CHEAT / INTEGRITY'      $Digest.AntiCheat
+
+    # IG+ JITTER/DET: one line, flagged players only - the per-player table stays out of the prompt.
+    $ns = @($Digest.NetStats)
+    if ($ns.Count -gt 0) {
+        $flagged = @($ns | Where-Object { $_.Flags.Count -gt 0 })
+        $null = $sb.AppendLine("")
+        $null = $sb.AppendLine("IGPLUS NET/DETECTION SUMMARIES: $($ns.Count) players summarised, $($flagged.Count) flagged" +
+            $(if ($flagged.Count -gt 0) { ': ' + (($flagged | ForEach-Object { '{0} [{1}] ping~{2:0}' -f $_.Name, ($_.Flags -join '; '), $_.Ping }) -join ' | ') } else { '' }))
+    }
     & $emit 'PACKAGE / VERSION'           $Digest.PackageIssues
     return $sb.ToString()
 }
@@ -885,6 +979,11 @@ Guidance specific to this stack:
   connectionOpens (includes server-browser pings) and playerSessions (actual joined players);
   comment on peakConcurrentPlayers and any reconnect churn.
 - Flag any genuine anti-cheat/integrity events (ACE/IG+ kicks, mismatches) as High+.
+- IGPLUS NET/DETECTION flags are heuristic outliers in IG+'s per-player timing and hit-check
+  statistics, not proof of cheating. High ping, timing spread or an occasional freeze is
+  connection quality. Raise a finding only for patterns that suggest manipulation:
+  "gaps>100ms ... low-loss" (moves held back, not lost), "queue/clock", or a DET counter. Even then, rate it Medium at most and
+  advise checking ACE logs and a demo.
 - If a TREND section is present, comment on notable changes vs the previous run and call out
   any NEW SIGNATURES explicitly (a brand-new error type after an update deserves attention).
 - The server writes its log to disk in 16 KB blocks and restarts do not flush the last block,
@@ -1241,6 +1340,25 @@ function New-ServerLogReport {
         $null = $sb.Append($A)
     } else {
         $null = $sb.Append('_No anti-cheat/integrity anomalies detected in the digest._'+$A+$A)
+    }
+
+    # --- IG+ JITTER/DET per-player summary (aggregated; raw lines are never reproduced) ---
+    $null = $sb.Append('## IG+ Net & Detection Summary'+$A+$A)
+    $ns = @($Digest.NetStats)
+    if ($ns.Count -gt 0) {
+        $nsRows = foreach ($p in $ns) {
+            ,@((Format-MdCell $p.Name), [string]$p.Maps, ('{0:N0}' -f $p.Moves),
+               ('{0:0.0} / {1:0}' -f $p.LateAvg, $p.LateMax), ('{0:0.0}%' -f $p.Under2),
+               ('{0:0}' -f $p.GapMax), [string]$p.Gaps100, [string]$p.Lost,
+               $(if ($null -ne $p.Ping) { '{0:0}' -f $p.Ping } else { '' }),
+               $(if ($p.Flags.Count -gt 0) { '⚠ ' + (Format-MdCell ($p.Flags -join '; ')) } else { '' }))
+        }
+        $null = $sb.Append((Format-MdTable -Headers @('Player','Maps','Moves','Late avg / max ms','≤2 ticks','Max gap ms','Gaps >100ms','Lost','Ping','Flags') -Aligns @('L','R','R','R','R','R','R','R','R','L') -Rows @($nsRows)))
+        $null = $sb.Append($A)
+        $flaggedN = @($ns | Where-Object { $_.Flags.Count -gt 0 }).Count
+        $null = $sb.Append('> [!note] Summed across each player''s maps from IG+ `[JITTER-SUMMARY]`/`[DET-SUMMARY]` lines (' + $flaggedN + ' of ' + $ns.Count + ' flagged). A flag is a lead, not a verdict: high ping and occasional freezes are usually connection quality. Patterns worth a closer look are **gaps>100ms low-loss** (moves held back, not lost, as a lag switch would), **queue/clock**, and any **DET** counter. Check those against ACE and a demo. Thresholds: `NetStatFlags` in `config.ps1`.'+$A+$A)
+    } else {
+        $null = $sb.Append('_No IG+ JITTER/DET summaries in this log._'+$A+$A)
     }
 
     # No '## Session & Config Overview' section: engine, base directory, mutators and the ~80-entry
