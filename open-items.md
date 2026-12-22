@@ -13,9 +13,13 @@
 
 ## VERIFY
 
-16. Next report for a day with two or more sessions: the summary quotes total logged time and does
-    not say the server "ran for" the whole `Log covers` span.
-17. Same report: the summary's unique player count matches the Health Dashboard, not one session's row.
+16. AI summary wording on running time. **When:** the first report dated 2026-12-22 or later that has
+    a `## Sessions` table (only days with two or more server starts have one). **Pass:** any running
+    time in the summary matches the "Total logged time" line under that table, and the longer
+    `Log covers` span is not called uptime or how long the server ran.
+17. AI summary's unique player count, checked on the same report. **Pass:** it matches "Unique players"
+    in the Health Dashboard, not one session's row. **If 16 or 17 fails:** tighten the system prompt
+    in `Invoke-ServerLogAnalysis`.
 
 ## WATCH
 
@@ -56,4 +60,4 @@ Items 8–13 are known limitations, not open work. They live in `CLAUDE.md` unde
 
 ## Git Actions Outstanding
 
-None.
+18. Merge `docs/open-items-16-17` to `main`, push, and delete the branch.
