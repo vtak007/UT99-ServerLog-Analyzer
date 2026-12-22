@@ -35,6 +35,8 @@ The report contains:
   A line below it gives the **total logged time** (the session lengths added up). That is usually
   less than the dashboard's `Log covers`, which runs from first entry to last and so includes the
   gaps between sessions. A gap can be lost log or real downtime; the log cannot tell which.
+  A second line gives the day's **unique players** and how many were in more than one session,
+  which is why the Players column can add up to more than the day's total.
 - **Shutdowns** — what ended before each server start in the report: when the server was down by,
   its last log activity, and the reason if one was logged. A shutdown caused from outside (NFO
   restart or control panel) logs no reason, so those rows read "No reason logged".
@@ -46,7 +48,10 @@ The report contains:
   from this section (and this section only — they can still surface in Recommendations):
   `SuppressedFindingsMaps` for chronic, already-known map-authoring issues, and
   `SuppressedFindingsPatterns` for whole topics, currently client-side skins.
-- **Players & Connections** — per-player connects, session times, peak concurrent players, churn detection.
+- **Players & Connections** — connects and session times for every player, peak concurrent, churn
+  detection. People are counted by name, spectators included. The peak is split into players and
+  spectators, e.g. `8 (7 + 1)`, and the unique count says how many only spectated. Spare
+  connections left over from a map change are not counted as extra people, connects or time.
 - **Issues by Map** — warnings/script-warnings/errors attributed to the map that caused them.
 - **Anti-Cheat / Integrity** and the recurring-signature tables. `Failed to load` signatures are
   deliberately absent from Recurring Warnings — they belong to Failed-to-Load Offenders below,
