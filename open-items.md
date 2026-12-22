@@ -60,4 +60,4 @@ Items 8–13 are known limitations, not open work. They live in `CLAUDE.md` unde
 
 ## Git Actions Outstanding
 
-18. Merge `docs/open-items-16-17` to `main`, push, and delete the branch.
+None.
