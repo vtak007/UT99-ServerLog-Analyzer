@@ -49,16 +49,9 @@ The report contains:
   deliberately absent from Recurring Warnings — they belong to Failed-to-Load Offenders below,
   which shows the same events with real names instead of `<x>` placeholders; a pointer line says
   how many were moved.
-- **IG+ Net & Detection Summary** — one row per player built from IG+'s per-map
-  `[JITTER-SUMMARY]`/`[DET-SUMMARY]` lines, summed across the day: moves, lateness, % within 2
-  ticks, longest gap, gaps over 100 ms, lost moves, ping, and outlier **Flags**. The raw lines are
-  never reproduced, and the API gets one line naming the flagged players only. These are IG+
-  netcode diagnostics, not anti-cheat output, so flags are leads, not verdicts. The ones worth a
-  closer look are `gaps>100ms low-loss` (moves arriving late in clumps but not lost, as a lag
-  switch would cause), `eyeRefused` (the client's eye height was more than 24 units from the
-  server's) and other `DET` counters (client/server prediction disagreements). Thresholds: `NetStatFlags`.
-  IG+'s Adaptive Buffering queue fields are not used, because they become routine for any
-  laggy player once `bEnableAdaptiveBuffering` is switched on.
+  IG+ netcode diagnostics (`[JITTER-SUMMARY]`, `[DET-*]`, `[PRED-SWITCH]`) are ignored: they are
+  not anti-cheat output and appear nowhere in the report or the API digest. Real IG+/UTPure
+  kick, ban and mismatch lines are still listed.
 - **Failed-to-Load Offenders** — every distinct `Failed to load "…"` message with its real
   package/object name kept verbatim (not bucketed to `<x>`) and an occurrence count, all
   offenders listed (uncapped). Surfaces exactly which packages/files the server is missing.
@@ -226,7 +219,6 @@ All settings live in `_system\config.ps1`. Key values:
 | `RawLogSubfolder` | `Raw Server Logs` | Subfolder (under `LocalLogFolder`) where raw logs are archived, kept separate from reports |
 | `ApiModel` | `claude-sonnet-4-6` | Anthropic model |
 | `MaxSignaturesPerBucket` | `25` | Caps digest size (token control) |
-| `NetStatFlags` | see `config.ps1` | Outlier thresholds for the IG+ Net & Detection Summary (timing, late, freeze, gaps, DET counters with per-counter minimums in `DetCounterMin`) |
 | `SuppressedFindingsMaps` | `CyberSpace`, `Temple[0O]fThe[wW]inds`, `CodexEvolved`, `AncientPhobos`, `DarkFortress` | Case-insensitive regex fragments; findings mentioning these maps are dropped from **Findings** (still shown in **Recommendations**) |
 
 ---
@@ -234,8 +226,8 @@ All settings live in `_system\config.ps1`. Key values:
 ## Guide: IG+ `[JITTER-SUMMARY]` and `[DET-SUMMARY]`
 
 The FMJ server's IG+ build (`InstaGibPlus_next-netcode-6fb37fce`) writes two summary lines per
-player at the end of each map. This guide explains what they measure, how the analyzer turns them
-into the **IG+ Net & Detection Summary** table, and how to use them.
+player at the end of each map. **The analyzer ignores these lines** (since 2026-12-22). This guide
+is a reference for reading them by hand in the raw logs (`Raw Server Logs\`).
 
 The field meanings below come from the IG+ source code for that exact build, not from guesswork.
 See [Sources](#sources).
@@ -245,7 +237,7 @@ See [Sources](#sources).
 > - JITTER was written to tune IG+'s *Adaptive Buffering* feature.
 > - DET counts how often IG+'s client-side predictions disagreed with the server.
 >
-> Neither one kicks, bans or proves anything. Treat a flag as a reason to look closer, never as a
+> Neither one kicks, bans or proves anything. Treat an odd value as a reason to look closer, never as a
 > verdict.
 
 ### Example lines
@@ -258,7 +250,7 @@ IGPlus: [DET-SUMMARY] lip throws=0 translocates=0 landedApart=0 absorbed=0 throw
 - `at=` is the server's clock time when the line was written, so you can match it to a player's
   report ("around 21:15") or to a demo.
 - The last line of a log can be cut off mid-way, because the server writes its log in 16 KB
-  blocks. The analyzer ignores any summary line that lacks its closing `at=` field.
+  blocks. Disregard a summary line that lacks its closing `at=` field.
 
 ### How often they are written
 
@@ -379,57 +371,29 @@ These facts are specific to FMJ's setup (all-weapons Deathmatch, this IG+ build,
   | `eyeRefused` | non-zero only 4 times |
   | `tickMs` | 10.0, peaking at 13.4 |
 
-### How the analyzer uses them
-
-- **Aggregation.** `Add-NetStat` and `Get-NetStatSummary` add up each player's lines for the day:
-  counts are summed, maximums take the highest value, and averages are weighted by moves.
-- **Report.** The **IG+ Net & Detection Summary** table has one row per player, flagged players
-  first. Columns: Maps, Moves, Late avg / max ms, ≤2 ticks, Max gap ms, Gaps >100ms, Lost, Ping,
-  Flags. The raw lines are never copied into the report.
-- **AI.** The model gets a single line listing only the flagged players. It is told to raise a
-  finding only for manipulation-type flags (at most Medium), and to treat everything else as
-  connection quality.
-- **Flags and thresholds** (`Config.NetStatFlags`). The JITTER-based flags need at least
-  `MinMoves` (2000) moves.
-
-  | Flag | Raised when | Usually means |
-  |---|---|---|
-  | `timing X% ≤2 ticks` | `under2Ticks` < 97% | Unsteady connection (Wi-Fi, a congested route) |
-  | `late max Nms` | any move > 250 ms late | A brief network spike |
-  | `freeze Nms` | a gap ≥ 1000 ms | The client or connection froze for a second or more |
-  | `gaps>100ms ×N` | 10 or more gaps over 100 ms in a day | A choppy connection |
-  | `gaps>100ms ×N low-loss` | the above, with lost moves < 0.05% of moves | **Moves held back and released in clumps, not lost: the lag-switch pattern.** Also possible with some routers or ISPs that buffer |
-  | `DET <counter>=N` | any counter in `DetCounters` ≥ its minimum (`eyeRefused` needs 2 in a day; the others 1) | A rare client/server disagreement. Worth a look |
-  | `eyeDiff max N` | `eyeDiffMax` > 25 | An eye height consistently off from the server's |
-
-  The queue fields are deliberately **not** flagged. Once Adaptive Buffering is switched on, they
-  become routine for every laggy player.
-
 ### Usage scenarios
 
-1. **"That player is warping" or "my shots don't register."** Look the player up in the table.
-   - High `Late`, a low `≤2 ticks`, several `Gaps >100ms` or many `Lost`: their connection is the
+1. **"That player is warping" or "my shots don't register."** Find the player's JITTER lines.
+   - High `lateMsAvg`, a low `under2Ticks`, several `gaps100` or many `lostMoves`: their connection is the
      cause, and you can tell them so with numbers.
    - Clean numbers: look elsewhere, such as the map, server load, or the player complaining.
 2. **Player problem or server problem?** If **every** player's lateness rises on the same day, the
    cause is the server or the host network.
-   - Check `tickMs` in the raw lines: above 10 means the server was struggling to keep its tick
+   - Check `tickMs`: above 10 means the server was struggling to keep its tick
      rate.
-   - The report doesn't show `tickMs` yet (`open-items.md` item 15).
 3. **Deciding on Adaptive Buffering.** If players regularly show over-slack episodes and gaps over
    100 ms, setting `bEnableAdaptiveBuffering=True` in `InstaGibPlus.ini` should make them move
    smoothly on everyone else's screen.
    - Players with good connections are unaffected.
    - Afterwards, the queue fields in the raw lines show who was buffered and by how much.
 4. **Suspected lag switch.** One bad day proves nothing. Look for the **same player** with:
-   - `gaps>100ms low-loss` on several days
+   - many `gaps100` with almost no `lostMoves` (moves held back, not lost) on several days
    - an otherwise good ping
    - gaps that cluster around fights, if you can line them up with a demo using `at=`
 
    Then check ACE (HWID, IP history) and record a demo. Adaptive Buffering also takes away the
-   advantage, whatever the cause. Spotting repeat offenders across days needs per-player history
-   (`open-items.md` item 14).
-5. **A DET flag** (`eyeRefused`, `shotRefused`, `switchMismatch`, …). These are rare.
+   advantage, whatever the cause.
+5. **A non-zero DET counter** (`eyeRefused`, `shotRefused`, `switchMismatch`, …). These are rare.
    - The server already refused the client's version, so the player gained nothing from it.
    - A single occurrence is usually a netcode edge case.
    - The same player showing it repeatedly is worth a demo review.
@@ -442,10 +406,8 @@ These facts are specific to FMJ's setup (all-weapons Deathmatch, this IG+ build,
 - Whether someone is aim-botting or wall-hacking. There is no aim data here beyond the
   eye-height check. That is ACE's job.
 - Who is cheating, on its own. Every pattern above has an innocent explanation as well.
-- What happened between summaries. A summary covers a whole map. IG+ also writes a per-event
-  line for each disagreement (`[DET-HIT]` for hit and dead-shot disagreements, `[DET-TLOC]` for
-  translocator ones), but in the last 10 days of FMJ logs there were none of either. The analyzer
-  does not parse them.
+- What happened between summaries. A summary covers a whole map. IG+ also writes occasional
+  per-event lines (`[DET-HIT]`, `[DET-ROCKET]`, `[DET-CLOCK]`, …), which the analyzer ignores too.
 
 ### Sources
 

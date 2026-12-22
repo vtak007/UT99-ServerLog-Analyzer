@@ -45,7 +45,6 @@ flowchart LR
 | Fetch & archive | `Invoke-ServerFetch`, `Get-RemoteSessionLog`, `Save-SessionArchive` | Downloads both remote logs to `State\staging`, then supersede-archives them by "Log file open" time. `-ArchiveOnly` exits after this stage |
 | Pick the day | `Get-DaySessionLogs`, `Get-LogSessionDate` | Every archive that opened on the report date (default: yesterday; or `-Date`) |
 | Digest | `Get-ServerLogDigest`, `Add-Signature`, `Get-WarningSignature` | One pass over all lines, routed by the `switch -Regex ($tag)` per log tag |
-| IG+ net/detection | `Add-NetStat`, `Get-NetStatSummary` | `[JITTER-SUMMARY]`/`[DET-SUMMARY]` lines summed per player into `Digest.NetStats`, with flags from `Config.NetStatFlags` |
 | Shutdowns | `Get-ShutdownEvents` | One row per server start |
 | Trend | `Get-Trend`, `Get-DigestSignatureMap`, `Save-DigestHistory` | Baseline is the newest **earlier** date in the history |
 | API | `ConvertTo-DigestText`, `Invoke-ServerLogAnalysis` | Digest text plus the system prompt (a here-string inside `Invoke-ServerLogAnalysis`), returned as JSON |
@@ -77,7 +76,7 @@ flowchart LR
 - **API key:** the User environment variable `UT99_ANALYZER_API_KEY`. It is set by `Setup.ps1` and is never `ANTHROPIC_API_KEY`.
 - **API endpoint:** `https://api.anthropic.com/v1/messages`. The model is set in `Config.ApiModel`.
 - **Scheduled tasks:** `UT99 ServerLog Analyzer - Daily` and `UT99 ServerLog Analyzer - Hourly Archive` (`-ArchiveOnly`), both registered by `Register-DailyTask.ps1`. Times are in `CLAUDE.md`.
-- **IG+ source** for the field meanings: `github.com/rxut/InstaGibPlus`, `next-netcode` branch. See MEMORY PROJECT CONVENTIONS.
+- **IG+ source** for the field meanings in the README guide: `github.com/rxut/InstaGibPlus`, `next-netcode` branch. See MEMORY PROJECT CONVENTIONS.
 - **Tests:** there is no test suite. Test offline with `-NoFetch -NoAnalysis -Date <day>`, or with a scratch script that dot-sources the functions through the PowerShell AST and calls `Get-ServerLogDigest` directly.
 
 ## Data schema
@@ -118,7 +117,6 @@ Run a day by hand: `& ".\_system\Bin\UT99 ServerLog Analyzer.ps1" -NoFetch -Date
 | Parse a new log line type | `Get-ServerLogDigest`, its `switch -Regex ($tag)` block |
 | Change what the AI is told | the system-prompt here-string in `Invoke-ServerLogAnalysis`, and `ConvertTo-DigestText` |
 | Add or reorder a report section | `New-ServerLogReport` |
-| Tune the IG+ flags | `Config.NetStatFlags` (defaults in `Get-NetStatSummary`) |
 | Hide a recurring finding | `Config.SuppressedFindingsMaps` / `SuppressedFindingsPatterns` |
 | Change the fetch or archive rules | `Get-RemoteSessionLog`, `Save-SessionArchive` |
 | Change the trend baseline / NEW detection | `Get-Trend` |
