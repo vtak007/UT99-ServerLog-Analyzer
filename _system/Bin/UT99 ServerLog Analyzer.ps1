@@ -627,26 +627,28 @@ function Get-ServerLogDigest {
 
     # Peak concurrent people (distinct names). Someone with several live connections counts as a
     # spectator or player according to the newest one.
+    # Player names are the keys here and in $playerAgg, so use get_Count()/get_Values(): a player
+    # named 'Count' or 'Values' would otherwise shadow the property.
     $peak = 0; $peakSpec = 0; $live = @{}
     foreach ($e in ($concEvents | Sort-Object @{ Expression = { $_.TS } }, @{ Expression = { $_.D } }, @{ Expression = { $_.Id } })) {
         if ($e.D -gt 0) {
             if (-not $live.ContainsKey($e.Name)) { $live[$e.Name] = [ordered]@{} }
             $live[$e.Name]["c$($e.Id)"] = $e.Spec
-            if ($live.Count -gt $peak) {
-                $peak = $live.Count
-                $peakSpec = @($live.Values | Where-Object { @($_.Values)[-1] }).Count
+            if ($live.get_Count() -gt $peak) {
+                $peak = $live.get_Count()
+                $peakSpec = @($live.get_Values() | Where-Object { @($_.Values)[-1] }).Count
             }
         } elseif ($live.ContainsKey($e.Name)) {
             $live[$e.Name].Remove("c$($e.Id)")
             if ($live[$e.Name].Count -eq 0) { $live.Remove($e.Name) }
         }
     }
-    $specOnly = @($playerAgg.Values | Where-Object { -not $_.Played }).Count
+    $specOnly = @($playerAgg.get_Values() | Where-Object { -not $_.Played }).Count
     # Names seen in more than one session; why the Sessions rows add up to more than the day total.
     $multiSession = @($sessions | ForEach-Object { $_.Players } | Group-Object -CaseSensitive | Where-Object Count -gt 1).Count
 
     $players = @(
-        $playerAgg.Values | Sort-Object -Property @{ Expression = 'Joins'; Descending = $true }, @{ Expression = 'TotalSec'; Descending = $true } |
+        $playerAgg.get_Values() | Sort-Object -Property @{ Expression = 'Joins'; Descending = $true }, @{ Expression = 'TotalSec'; Descending = $true } |
         ForEach-Object {
             [pscustomobject]@{
                 Name    = $_.Name
