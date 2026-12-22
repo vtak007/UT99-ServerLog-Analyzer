@@ -127,6 +127,16 @@ morning run over the previous night's rotated log is named for the session it co
   between sessions. `LoggedText` is the sum of the session lengths. It is shown under the Sessions
   table and sent to the API as `TOTAL LOGGED TIME`, and the prompt forbids calling the span uptime.
   Format every duration with `Format-Span`, never an `[int]` cast (see MEMORY CONFIRMED ROOT CAUSES).
+- **Count people, not connections (`Get-ServerLogDigest`, 2026-12-22):** clients often open two
+  connections at a map change, and the spare lingers ~60 s until it times out. So peak concurrent
+  counts distinct names (`$live`), total time adds only time not already covered by an overlapping
+  connection, and a connection opened within 15 s of the same player's previous one, while that
+  is still open, is not another connect. Spectators are recognised by the `Possessed PlayerPawn:`
+  class logged just before NPLoader's `Player Join`, and are included in every player count.
+  A name can be in several sessions, so the Sessions rows do not add up to the day's total.
+  **GOTCHA:** `$live` and `$playerAgg` are keyed by player name. Read them with
+  `get_Count()`/`get_Values()`, never `.Count`/`.Values`: a player named `Count` or `Values` would
+  shadow the property.
 - **Bounded digest:** `Get-ServerLogDigest` deduplicates issue lines into signatures with
   counts (top-N per bucket via `MaxSignaturesPerBucket`). Only the digest — never the raw
   11k+ lines — is sent to the API, so token cost stays flat regardless of log size.

@@ -5,11 +5,23 @@ See `CLAUDE.md` for project-specific details.
 
 ## CONFIRMED ROOT CAUSES
 
+- **Peak concurrent players exceeded the server's cap (confirmed 2026-12-22).** The peak counted open
+  connections. At a map change many clients open two, and the spare lingers ~60 s, so the 2026-12-20
+  "peak of 14" was 7 people; the day's true peak was 8 including a spectator. About 28% of December's
+  4,784 named connections were such duplicates, which also inflated connects and total time.
+  Reports before 2026-12-22 were not regenerated and still carry the inflated figures, as does
+  `digest-history.json`, so the first new report shows a false drop in `Player connects`.
+  The server allows 12 players (`MaxPlayers 12` in the log) plus 4 spectators (per the user): a peak
+  above 16 means a counting bug.
+- **A player named `Count` or `Values` broke the player figures (confirmed 2026-12-22 with a synthetic
+  log).** A PowerShell hashtable key shadows the property of the same name, so `$h.Values` returned
+  that player's record. Use `get_Count()`/`get_Values()` on any table keyed by names from the log.
 - **`Log covers` read an hour high whenever the minutes were over 30 (confirmed 2026-12-22).** The span
   used `[int]$d.TotalHours`, and a PowerShell `[int]` cast rounds to nearest, so 20h 41m rendered as
   `21h 41m`. 11 of the 21 reports for 2026-12-01 to 12-21 are affected, and earlier ones can be too.
   They were not regenerated: trust `log_first_entry`/`log_last_entry` in the frontmatter instead.
-  Fixed by the shared `Format-Span`, which rounds down.
+  Fixed by the shared `Format-Span`, which rounds down. The Players table's `$fmtDur` had the same
+  fault (117 min read as `2h57m`) and was fixed separately the same day.
 - **IG+ `[DET-SUMMARY]` lines flooded the Anti-Cheat bucket (confirmed 2026-11-30).** Every DET
   line carries a `rejects=0` field, which matched the anti-cheat keyword filter `\breject`. Each
   player's whole line (~400 chars) therefore became its own anti-cheat signature: it was sent to
@@ -408,6 +420,12 @@ See `CLAUDE.md` for project-specific details.
 
 Newest first. Format: `- YYYY-MM-DD — what changed`.
 
+- 2026-12-22 — `fix/player-counts`: peak, connects and total time count people, not connections;
+  peak and unique players show the spectator share; a line under the Sessions table and the API
+  digest give the day's unique total; Players table durations no longer round up; the 30-row limit
+  on that table is gone. Tested offline on eight December days; the AI wording is not yet seen live
+  (open item 17). Open item 1 closed: the 2026-12-20 report (4 starts) had a correct Sessions table
+  and the AI called the two empty sessions idle/test, not crashes.
 - 2026-12-22 — `fix/log-span-hours`: `Log covers` no longer reads an hour high (`Format-Span`).
   Multi-session reports show the total logged time under the Sessions table, and the prompt tells
   the model not to call the first-to-last span uptime. Tested offline on 12-20 and 12-21; the AI
