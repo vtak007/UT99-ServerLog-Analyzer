@@ -5,6 +5,11 @@ See `CLAUDE.md` for project-specific details.
 
 ## CONFIRMED ROOT CAUSES
 
+- **`Log covers` read an hour high whenever the minutes were over 30 (confirmed 2026-12-22).** The span
+  used `[int]$d.TotalHours`, and a PowerShell `[int]` cast rounds to nearest, so 20h 41m rendered as
+  `21h 41m`. 11 of the 21 reports for 2026-12-01 to 12-21 are affected, and earlier ones can be too.
+  They were not regenerated: trust `log_first_entry`/`log_last_entry` in the frontmatter instead.
+  Fixed by the shared `Format-Span`, which rounds down.
 - **IG+ `[DET-SUMMARY]` lines flooded the Anti-Cheat bucket (confirmed 2026-11-30).** Every DET
   line carries a `rejects=0` field, which matched the anti-cheat keyword filter `\breject`. Each
   player's whole line (~400 chars) therefore became its own anti-cheat signature: it was sent to
@@ -403,6 +408,10 @@ See `CLAUDE.md` for project-specific details.
 
 Newest first. Format: `- YYYY-MM-DD — what changed`.
 
+- 2026-12-22 — `fix/log-span-hours`: `Log covers` no longer reads an hour high (`Format-Span`).
+  Multi-session reports show the total logged time under the Sessions table, and the prompt tells
+  the model not to call the first-to-last span uptime. Tested offline on 12-20 and 12-21; the AI
+  wording is not yet seen live (open item 16).
 - 2026-12-22 — `feat/remove-igplus-analysis`: removed the IG+ Net & Detection Summary, the
   flagged-player digest line, the prompt guidance, `Add-NetStat`/`Get-NetStatSummary` and
   `Config.NetStatFlags`. `[JITTER-SUMMARY]`, `[DET-*]` and `[PRED-SWITCH]` lines are now skipped.

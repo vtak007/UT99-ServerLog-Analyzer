@@ -123,6 +123,10 @@ morning run over the previous night's rotated log is named for the session it co
   `Log session opened`/`First log entry`/`Last log entry` dashboard rows were removed (2026-08-20)
   — `Log session opened` was always the same instant as the first entry, just formatted
   differently. `LogOpen`/`FirstEntryText`/`LastEntryText` are still collected and feed frontmatter.
+- **`Log covers` is not uptime (2026-12-22):** `SpanText` is first entry to last, including gaps
+  between sessions. `LoggedText` is the sum of the session lengths. It is shown under the Sessions
+  table and sent to the API as `TOTAL LOGGED TIME`, and the prompt forbids calling the span uptime.
+  Format every duration with `Format-Span`, never an `[int]` cast (see MEMORY CONFIRMED ROOT CAUSES).
 - **Bounded digest:** `Get-ServerLogDigest` deduplicates issue lines into signatures with
   counts (top-N per bucket via `MaxSignaturesPerBucket`). Only the digest — never the raw
   11k+ lines — is sent to the API, so token cost stays flat regardless of log size.

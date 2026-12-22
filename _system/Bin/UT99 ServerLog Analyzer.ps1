@@ -339,6 +339,12 @@ function Add-Signature {
     }
 }
 
+function Format-Span {
+    # Always rounds down: an [int] cast rounds to nearest, which read 20h 41m as '21h 41m'.
+    param([timespan]$Span)
+    if ($Span.TotalHours -ge 1) { '{0}h {1}m' -f [math]::Floor($Span.TotalHours), $Span.Minutes } else { '{0}m' -f [math]::Floor($Span.TotalMinutes) }
+}
+
 function Get-WarningSignature {
     param([string]$Msg)
     $s = $Msg
@@ -623,10 +629,10 @@ function Get-ServerLogDigest {
         }
     )
 
-    $spanText = if ($firstTs -and $lastTs) {
-        $d = $lastTs - $firstTs
-        if ($d.TotalHours -ge 1) { '{0}h {1}m' -f [int]$d.TotalHours, $d.Minutes } else { '{0}m' -f [int]$d.TotalMinutes }
-    } else { '' }
+    $spanText = if ($firstTs -and $lastTs) { Format-Span ($lastTs - $firstTs) } else { '' }
+    # Time the sessions' logs actually cover. The span above also includes the gaps between them.
+    $logged = [timespan]::Zero
+    foreach ($s in $sessions) { if ($s.First -and $s.Last) { $logged += $s.Last - $s.First } }
 
     [pscustomobject]@{
         LogPaths       = @($Path)
@@ -637,6 +643,7 @@ function Get-ServerLogDigest {
         FirstEntryText = if ($firstTs) { $firstTs.ToString('yyyy-MM-dd HH:mm:ss') } else { '' }
         LastEntryText  = if ($lastTs)  { $lastTs.ToString('yyyy-MM-dd HH:mm:ss') }  else { '' }
         SpanText       = $spanText
+        LoggedText     = Format-Span $logged
         EngineVersion  = if ($rev) { "$engineVersion$rev" } else { $engineVersion }
         CommandLine    = $commandLine
         BaseDir        = $baseDir
@@ -787,6 +794,7 @@ function ConvertTo-DigestText {
     $null = $sb.AppendLine("LOG COVERS: $($Digest.FirstEntryText) -> $($Digest.LastEntryText)  ($($Digest.SpanText))")
     if (@($Digest.Sessions).Count -gt 1) {
         $null = $sb.AppendLine("SESSIONS IN THIS REPORT ($(@($Digest.Sessions).Count) server starts, totals below are combined):")
+        $null = $sb.AppendLine("  TOTAL LOGGED TIME: $($Digest.LoggedText) (sum of the sessions; LOG COVERS also includes the gaps between them)")
         foreach ($s in $Digest.Sessions) {
             $null = $sb.AppendLine(("  opened {0}  last entry {1}  players={2} maps={3} hardErrors={4} warnings={5} scriptWarnings={6}" -f $s.First, $s.Last, $s.Players.Count, $s.Maps.Count, $s.Errors, $s.Warnings, $s.ScriptWarnings))
         }
@@ -900,6 +908,9 @@ Guidance specific to this stack:
 - A digest can combine several sessions from one day. The admin restarts the server to test
   mods and maps, so sessions with no players are usually testing or idle time. Issues in them
   still count as findings, but do not treat frequent restarts as a problem on their own.
+- With several sessions, LOG COVERS is first entry to last, gaps included. Do not call it uptime
+  or say the server ran that long: quote TOTAL LOGGED TIME as logged activity. A gap may be lost
+  log or downtime; the log cannot tell which.
 - Do NOT invent problems that are not supported by the digest. If the log is healthy, say so.
 
 Rate overall severity conservatively. Order findings most-severe first.
@@ -1079,10 +1090,7 @@ function New-ServerLogReport {
     if (@($Digest.Sessions).Count -gt 1) {
         $null = $sb.Append('## Sessions'+$A+$A)
         $sessionRows = foreach ($s in $Digest.Sessions) {
-            $len = if ($s.First -and $s.Last) {
-                $d = $s.Last - $s.First
-                if ($d.TotalHours -ge 1) { '{0}h {1}m' -f [math]::Floor($d.TotalHours), $d.Minutes } else { '{0}m' -f [math]::Floor($d.TotalMinutes) }
-            } else { '' }
+            $len = if ($s.First -and $s.Last) { Format-Span ($s.Last - $s.First) } else { '' }
             ,@(
                 $(if ($s.First) { $s.First.ToString('MM-dd HH:mm') } else { '' })
                 $(if ($s.Last)  { $s.Last.ToString('MM-dd HH:mm') }  else { '' })
@@ -1091,7 +1099,7 @@ function New-ServerLogReport {
             )
         }
         $null = $sb.Append((Format-MdTable -Headers @('Opened','Last entry','Length','Players','Maps','Hard errors','Warnings','Script warnings','Note') -Aligns @('L','L','R','R','R','R','R','R','L') -Rows $sessionRows))
-        $null = $sb.Append($A)
+        $null = $sb.Append($A + '_Total logged time: **' + $Digest.LoggedText + '**. First entry to last is ' + $Digest.SpanText + ', which includes the gaps between sessions. A gap can be lost log or real downtime; the log cannot tell which._'+$A+$A)
     }
 
     # --- Shutdowns ---

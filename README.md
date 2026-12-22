@@ -32,6 +32,9 @@ The report contains:
 - **Executive summary** and an overall status callout (Healthy / Minor Issues / Needs Attention / Critical).
 - **Sessions** — one row per server session merged into the report (opened, last entry, length,
   players, maps, hard errors, warnings, script warnings). Omitted when the day held one session.
+  A line below it gives the **total logged time** (the session lengths added up). That is usually
+  less than the dashboard's `Log covers`, which runs from first entry to last and so includes the
+  gaps between sessions. A gap can be lost log or real downtime; the log cannot tell which.
 - **Shutdowns** — what ended before each server start in the report: when the server was down by,
   its last log activity, and the reason if one was logged. A shutdown caused from outside (NFO
   restart or control panel) logs no reason, so those rows read "No reason logged".

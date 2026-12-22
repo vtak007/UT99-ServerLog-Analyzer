@@ -9,11 +9,14 @@
 | 4    | Does it track manual vs NFO restarts               | Open — needs your manual-restart times           |
 | 6    | 14-day cleanup of run logs and WinSCP XMLs         | Deferred 2026-11-09                              |
 | 7    | NFO support message (3 questions)                  | Deferred 2026-11-12 — draft ready                |
+| 16   | AI summary no longer calls the log span uptime     | Open — waiting on a multi-session report         |
 
 ## VERIFY
 
 1. First report for a day with three or more restarts: Sessions table is correct, and the AI does
    not call short or no-player sessions crashes. Two-session days verified 2026-11-09 (Nov 3, Nov 8).
+16. Next report for a day with two or more sessions: the summary quotes total logged time and does
+    not say the server "ran for" the whole `Log covers` span.
 
 ## WATCH
 
