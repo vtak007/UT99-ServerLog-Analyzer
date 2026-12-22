@@ -13,6 +13,9 @@ See `CLAUDE.md` for project-specific details.
   keyword check. **Related:** a log captured mid-write ends mid-line, so the last summary can be
   truncated. A truncated line read its missing `under2Ticks` as 0 and flagged asshatta with 20.7%,
   so summaries without the closing `at=` field are now skipped.
+  **Superseded 2026-12-22:** the summaries are no longer aggregated. The parser skips them, still
+  ahead of the keyword check. `[PRED-SWITCH] reject resync` lines hit the same filter and are
+  skipped too.
 - **A bare `<n>` / `<x>` / `<map>` in report prose stops Obsidian rendering markdown (confirmed
   2026-11-17).** The digest's signature placeholders (`Skipping <n> bytes of type <n>`) reach the
   report through the AI's Findings text; outside backticks Obsidian reads them as HTML tags and the
@@ -207,6 +210,9 @@ See `CLAUDE.md` for project-specific details.
 
 ## PROJECT CONVENTIONS
 
+- **No IG+ JITTER/DET/PRED-SWITCH analysis in the report (user decision 2026-12-22).** This covers
+  Findings, Anti-Cheat, Recommendations and the former IG+ Net & Detection Summary. Do not
+  re-propose it. IG+ script errors (`bbPlayer.Died Accessed None`) stay in Findings "for now".
 - **IG+ source for the server's build (found 2026-11-30).** The server runs
   `InstaGibPlus_next-netcode-6fb37fce`, which is commit `6fb37fce` (2026-11-26) on the
   `next-netcode` branch of **github.com/rxut/InstaGibPlus**, a fork in Deaod/InstaGibPlus's
@@ -397,6 +403,11 @@ See `CLAUDE.md` for project-specific details.
 
 Newest first. Format: `- YYYY-MM-DD — what changed`.
 
+- 2026-12-22 — `feat/remove-igplus-analysis`: removed the IG+ Net & Detection Summary, the
+  flagged-player digest line, the prompt guidance, `Add-NetStat`/`Get-NetStatSummary` and
+  `Config.NetStatFlags`. `[JITTER-SUMMARY]`, `[DET-*]` and `[PRED-SWITCH]` lines are now skipped.
+  Verified by re-running 2026-12-21. The README field guide is kept for reading raw logs by hand;
+  open items 14 and 15 dropped.
 - 2026-11-30 — Added `Workspace Map.md` (`docs/workspace-map`), listed in the Key Files of
   CLAUDE.md and README.
 - 2026-11-30 — `fix/igplus-flag-semantics`: the wording in the prompt, report note and docs now

@@ -165,23 +165,15 @@ morning run over the previous night's rotated log is named for the session it co
   `|` in a player name is replaced with the look-alike `¦` (not backslash-escaped `\|`) because
   some renderers (Obsidian) don't reliably honor `\|` escaping inside table cells and will still
   split the column on it — `¦` can never be mistaken for a column separator, in source or render.
-- **IG+ JITTER/DET summaries (`Add-NetStat` + `Get-NetStatSummary`, added 2026-11-30):** IG+ logs
-  one `[JITTER-SUMMARY]` and one `[DET-SUMMARY]` line per player per map. These are summed per
-  player into `Digest.NetStats` and rendered as the **IG+ Net & Detection Summary** table, with
-  outlier flags driven by `Config.NetStatFlags` (defaults tuned from 10 days of Nov 2026 logs).
-  The API gets only one line naming the flagged players, with names reduced to safe characters.
-  **GOTCHA:** these lines must be routed before the anti-cheat keyword filter. `rejects=` in every
-  DET line matches `\breject`, and before this change each player's whole line became its own
-  anti-cheat signature. A summary line with no closing `at=` field was cut off by a mid-line log
-  end, and is skipped so its missing fields aren't read as 0. The prompt keeps the
-  connection-quality flags (`timing`, `late max`, `freeze`, plain `gaps>100ms`) out of Findings.
-  The field meanings in the prompt and report come from the IG+ source (see MEMORY PROJECT
-  CONVENTIONS). Both lines are **netcode diagnostics, not anti-cheat output**. JITTER exists to tune
-  Adaptive Buffering, and DET counts client/server prediction disagreements. **Do not flag the
-  queue fields** (`queuedMoves`, `stalls`, `overCapMs`, …): they are Adaptive Buffering activity,
-  0 while `bEnableAdaptiveBuffering` is off and routine for laggy players once it is on.
-  `DetCounterMin` values are clamped to at least 1. A value of 0 would match players who don't
-  have the counter at all (`$null -ge 0`).
+- **IG+ netcode diagnostics are ignored on purpose (2026-12-22, user decision):** the
+  `^(UTPure|IGPlus|NSC)$` case in `Get-ServerLogDigest` skips `[JITTER-SUMMARY]`, `[DET-*]` and
+  `[PRED-SWITCH]` lines, so they reach neither the report nor the API. They are netcode
+  diagnostics, not anti-cheat output. **GOTCHA:** keep the skip (`$isDiag`) ahead of the anti-cheat
+  keyword check. DET lines carry `rejects=` and PRED-SWITCH says `reject`, so both match `\breject`
+  and would flood the Anti-Cheat table. `Get-Trend` also leaves these out of the resolved list,
+  because older history entries still hold them. IG+ script errors (e.g. `bbPlayer.Died`) and real
+  kick/ban/mismatch lines are still reported. Do not re-add the per-player summary or its flags
+  unless asked; the old code (`Add-NetStat`, `Get-NetStatSummary`) is in git before `62ce6c1`.
 - **Angle brackets (`Protect-MdAngleBrackets`, added 2026-11-17):** the whole report string is passed
   through it just before `Set-Content`. Outside backtick spans, any `<` followed by a letter or `/`
   up to the next `>` (e.g. the digest placeholders `<x>`, `<n>`, `<map>`) becomes `‹…›`. A bare one
