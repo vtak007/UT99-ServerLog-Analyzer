@@ -1258,7 +1258,7 @@ function New-ServerLogReport {
         $fmtDur = { param($sec) $s=[int]$sec; $fl=[math]::Floor($s/60); if ($s -ge 3600) { '{0}h{1:00}m' -f [math]::Floor($s/3600), ($fl%60) } elseif ($s -ge 60) { '{0}m{1:00}s' -f $fl, ($s%60) } else { "${s}s" } }
         $colHeaders = @('Player','Connects','Avg session','Total time','IPs','First seen')
         $colAligns  = @('L','R','R','R','R','L')
-        $rows = foreach ($p in ($players | Select-Object -First 30)) {
+        $rows = foreach ($p in $players) {
             $first = if ($p.First) { ([datetime]$p.First).ToString('HH:mm') } else { '' }
             ,@((Format-MdCell $p.Name), [string]$p.Joins, (& $fmtDur $p.AvgSec), (& $fmtDur $p.TotalSec), [string]$p.IPs, $first)
         }
