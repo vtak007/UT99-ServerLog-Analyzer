@@ -381,6 +381,8 @@ function Get-ServerLogDigest {
     $opens       = [System.Collections.Generic.List[object]]::new()   # ordered; index i == TcpipConnection i
     $closesByIdx = @{}                                                 # TcpipConnection index -> close datetime
     $playerByKey = @{}                                                 # "session|ip:port" -> player name
+    $specByKey   = @{}                                                 # "session|ip:port" -> $true if joined as spectator
+    $lastPawn    = ''                                                  # class of the pawn last possessed (precedes Player Join)
 
     # Per-session state. TcpipConnection numbers restart at 0 with each server start, so
     # $idxBase maps a session's connection number onto its position in $opens.
@@ -448,6 +450,7 @@ function Get-ServerLogDigest {
                     $sessions.Add($cur)
                 }
                 if ($body -match '^Log file closed,\s+(.*)$') { $logClosed = $matches[1]; if ($cur) { $cur.Closed = $true } }
+                if ($body -match '^Possessed PlayerPawn:\s+(\S+)') { $lastPawn = $matches[1] }
                 if ($body -match '^Server Package:\s+(\S+)') {
                     $sp = $matches[1]; if (-not $serverPackages.Contains($sp)) { $serverPackages.Add($sp) }
                 }
@@ -495,7 +498,10 @@ function Get-ServerLogDigest {
             '^ScriptLog$' {
                 # NPLoader emits: [NPLoaderv24] Player Join: <name> (<ip>:<port>) - pairs name<->ip:port.
                 if ($body -match 'Player Join:\s+(.+?)\s+\((\d{1,3}(?:\.\d{1,3}){3}):(\d+)\)') {
-                    $playerByKey[("{0}|{1}:{2}" -f $sessions.Count, $matches[2], $matches[3])] = $matches[1]
+                    $pk = "{0}|{1}:{2}" -f $sessions.Count, $matches[2], $matches[3]
+                    $playerByKey[$pk] = $matches[1]
+                    $specByKey[$pk]   = $lastPawn -match 'Spectator'
+                    $lastPawn = ''
                 }
             }
             '^NetComeGo$' {
@@ -582,38 +588,62 @@ function Get-ServerLogDigest {
     if ($closesByIdx.Count -gt 0) { $endFallback = ($closesByIdx.Values | Where-Object { $_ } | Measure-Object -Maximum).Maximum }
     if (-not $endFallback -and $opens.Count -gt 0) { $endFallback = ($opens | Where-Object { $_.TS } | ForEach-Object TS | Measure-Object -Maximum).Maximum }
 
-    $playerAgg    = @{}
-    $concEvents   = [System.Collections.Generic.List[object]]::new()
+    # One person can hold several connections at once: at a map change clients often open two, and
+    # the spare lingers ~60 s until it times out. So people are counted by name, never by connection.
+    $playerAgg  = @{}
+    $concEvents = [System.Collections.Generic.List[object]]::new()
     $playerSessions = 0
-    foreach ($o in $opens) {
+    foreach ($o in ($opens | Sort-Object { $_.TS } -Stable)) {
         $name = $playerByKey[$o.Key]
         if (-not $name) { continue }                 # only named player sessions
-        $playerSessions++
         # A connection still open when its session's log stops ends with THAT session,
         # never at the end of a later one.
         $endTs = if ($closesByIdx.ContainsKey($o.Index)) { $closesByIdx[$o.Index] }
                  elseif ($o.Session -and $o.Session.LastClose) { $o.Session.LastClose }
                  elseif ($o.Session -and $o.Session.LastOpen)  { $o.Session.LastOpen }
                  else { $endFallback }
+        $isSpec = [bool]$specByKey[$o.Key]
         if ($o.Session) { $null = $o.Session.Players.Add($name) }
-        $dur = if ($o.TS -and $endTs -and $endTs -ge $o.TS) { ($endTs - $o.TS).TotalSeconds } else { $null }
         if (-not $playerAgg.ContainsKey($name)) {
-            $playerAgg[$name] = [pscustomobject]@{ Name = $name; Joins = 0; TotalSec = 0.0; First = $o.TS; IPs = [System.Collections.Generic.HashSet[string]]::new() }
+            $playerAgg[$name] = [pscustomobject]@{ Name = $name; Joins = 0; TotalSec = 0.0; First = $o.TS; LastOpen = $null; Reach = $null; Played = $false; IPs = [System.Collections.Generic.HashSet[string]]::new() }
         }
         $a = $playerAgg[$name]
-        $a.Joins++
-        if ($null -ne $dur) { $a.TotalSec += $dur }
-        if ($o.TS -and (-not $a.First -or $o.TS -lt $a.First)) { $a.First = $o.TS }
         $null = $a.IPs.Add($o.IP)
-        if ($o.TS)  { $concEvents.Add([pscustomobject]@{ TS = $o.TS;  D = 1 }) }
-        if ($endTs) { $concEvents.Add([pscustomobject]@{ TS = $endTs; D = -1 }) }
+        if (-not $isSpec) { $a.Played = $true }
+        # Opened within 15 s of the same player's previous connection while one is still open =
+        # a duplicate of the same join, not another connect.
+        $isDup = $o.TS -and $a.LastOpen -and $a.Reach -and $o.TS -lt $a.Reach -and ($o.TS - $a.LastOpen).TotalSeconds -le 15
+        if (-not $isDup) { $a.Joins++; $playerSessions++ }
+        if ($o.TS) { $a.LastOpen = $o.TS }
+        if ($o.TS -and $endTs -and $endTs -ge $o.TS) {
+            # Add only the time not already covered by an earlier overlapping connection.
+            $from = if ($a.Reach -and $a.Reach -gt $o.TS) { $a.Reach } else { $o.TS }
+            if ($endTs -gt $from) { $a.TotalSec += ($endTs - $from).TotalSeconds }
+            if (-not $a.Reach -or $endTs -gt $a.Reach) { $a.Reach = $endTs }
+            $concEvents.Add([pscustomobject]@{ TS = $o.TS;  D = 1;  Name = $name; Id = $o.Index; Spec = $isSpec })
+            $concEvents.Add([pscustomobject]@{ TS = $endTs; D = -1; Name = $name; Id = $o.Index; Spec = $isSpec })
+        }
     }
 
-    # Peak concurrent players from +1/-1 event timeline.
-    $peak = 0; $run = 0
-    foreach ($e in ($concEvents | Sort-Object @{ Expression = { $_.TS } }, @{ Expression = { $_.D } })) {
-        $run += $e.D; if ($run -gt $peak) { $peak = $run }
+    # Peak concurrent people (distinct names). Someone with several live connections counts as a
+    # spectator or player according to the newest one.
+    $peak = 0; $peakSpec = 0; $live = @{}
+    foreach ($e in ($concEvents | Sort-Object @{ Expression = { $_.TS } }, @{ Expression = { $_.D } }, @{ Expression = { $_.Id } })) {
+        if ($e.D -gt 0) {
+            if (-not $live.ContainsKey($e.Name)) { $live[$e.Name] = [ordered]@{} }
+            $live[$e.Name]["c$($e.Id)"] = $e.Spec
+            if ($live.Count -gt $peak) {
+                $peak = $live.Count
+                $peakSpec = @($live.Values | Where-Object { @($_.Values)[-1] }).Count
+            }
+        } elseif ($live.ContainsKey($e.Name)) {
+            $live[$e.Name].Remove("c$($e.Id)")
+            if ($live[$e.Name].Count -eq 0) { $live.Remove($e.Name) }
+        }
     }
+    $specOnly = @($playerAgg.Values | Where-Object { -not $_.Played }).Count
+    # Names seen in more than one session; why the Sessions rows add up to more than the day total.
+    $multiSession = @($sessions | ForEach-Object { $_.Players } | Group-Object -CaseSensitive | Where-Object Count -gt 1).Count
 
     $players = @(
         $playerAgg.Values | Sort-Object -Property @{ Expression = 'Joins'; Descending = $true }, @{ Expression = 'TotalSec'; Descending = $true } |
@@ -670,6 +700,7 @@ function Get-ServerLogDigest {
             Opens = $netOpens; Closes = $netCloses; UniqueIPs = $ipSet.Count
             Disconnects = $disconnects; Timeouts = $timeouts
             PlayerSessions = $playerSessions; UniquePlayers = $players.Count; PeakConcurrent = $peak
+            PeakSpectators = $peakSpec; SpectatorOnly = $specOnly; MultiSession = $multiSession
         }
     }
 }
@@ -795,6 +826,7 @@ function ConvertTo-DigestText {
     if (@($Digest.Sessions).Count -gt 1) {
         $null = $sb.AppendLine("SESSIONS IN THIS REPORT ($(@($Digest.Sessions).Count) server starts, totals below are combined):")
         $null = $sb.AppendLine("  TOTAL LOGGED TIME: $($Digest.LoggedText) (sum of the sessions; LOG COVERS also includes the gaps between them)")
+        $null = $sb.AppendLine("  UNIQUE PLAYERS ACROSS ALL SESSIONS: $($Digest.Network.UniquePlayers) ($($Digest.Network.MultiSession) were in more than one session, so the per-session players= counts below must not be added up or quoted as the day's total)")
         foreach ($s in $Digest.Sessions) {
             $null = $sb.AppendLine(("  opened {0}  last entry {1}  players={2} maps={3} hardErrors={4} warnings={5} scriptWarnings={6}" -f $s.First, $s.Last, $s.Players.Count, $s.Maps.Count, $s.Errors, $s.Warnings, $s.ScriptWarnings))
         }
@@ -807,8 +839,8 @@ function ConvertTo-DigestText {
     $null = $sb.AppendLine("MUTATORS: $($Digest.Mutators -join ', ')")
     $null = $sb.AppendLine("SERVER PACKAGES: $($Digest.ServerPackages -join ', ')")
     $n = $Digest.Network
-    $null = $sb.AppendLine("NETWORK: connectionOpens=$($n.Opens) closes=$($n.Closes) uniqueIPs=$($n.UniqueIPs) playerConnects=$($n.PlayerSessions) uniquePlayers=$($n.UniquePlayers) mapRounds=$($Digest.MapRounds) peakConcurrentPlayers=$($n.PeakConcurrent) disconnect-lines=$($n.Disconnects) timeout-lines=$($n.Timeouts)")
-    $null = $sb.AppendLine("(NOTE: playerConnects counts every (re)join including UT map-travel reconnects, so it scales with mapRounds; peakConcurrentPlayers and uniquePlayers are the true population measures.)")
+    $null = $sb.AppendLine("NETWORK: connectionOpens=$($n.Opens) closes=$($n.Closes) uniqueIPs=$($n.UniqueIPs) playerConnects=$($n.PlayerSessions) uniquePlayers=$($n.UniquePlayers) mapRounds=$($Digest.MapRounds) peakConcurrentPlayers=$($n.PeakConcurrent) (of which spectators=$($n.PeakSpectators)) disconnect-lines=$($n.Disconnects) timeout-lines=$($n.Timeouts)")
+    $null = $sb.AppendLine("(NOTE: playerConnects counts every (re)join including UT map-travel reconnects, so it scales with mapRounds; peakConcurrentPlayers and uniquePlayers are the true population measures. Both count people by name and include spectators; $($n.SpectatorOnly) of uniquePlayers only spectated. The server allows 12 players plus 4 spectators.)")
     $null = $sb.AppendLine("TOTALS: warnings=$($Digest.WarningTotal) scriptWarnings=$($Digest.SWTotal) hardErrors=$($Digest.ErrorTotal)")
     $null = $sb.AppendLine("TAG HISTOGRAM: " + (($Digest.TagHistogram.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' '))
 
@@ -898,7 +930,8 @@ Guidance specific to this stack:
   offending map(s) in your finding when the attribution is available.
 - Interpret network counters for connection stability. Note the distinction between raw
   connectionOpens (includes server-browser pings) and playerSessions (actual joined players);
-  comment on peakConcurrentPlayers and any reconnect churn.
+  comment on peakConcurrentPlayers and any reconnect churn. When you state how many unique
+  players there were, always use uniquePlayers, never one session's players= count.
 - Flag any genuine anti-cheat/integrity events (ACE/IG+ kicks, mismatches) as High+.
 - If a TREND section is present, comment on notable changes vs the previous run and call out
   any NEW SIGNATURES explicitly (a brand-new error type after an update deserves attention).
@@ -1100,6 +1133,7 @@ function New-ServerLogReport {
         }
         $null = $sb.Append((Format-MdTable -Headers @('Opened','Last entry','Length','Players','Maps','Hard errors','Warnings','Script warnings','Note') -Aligns @('L','L','R','R','R','R','R','R','L') -Rows $sessionRows))
         $null = $sb.Append($A + '_Total logged time: **' + $Digest.LoggedText + '**. First entry to last is ' + $Digest.SpanText + ', which includes the gaps between sessions. A gap can be lost log or real downtime; the log cannot tell which._'+$A+$A)
+        $null = $sb.Append('_Unique players for the day: **' + $Digest.Network.UniquePlayers + '**. ' + $Digest.Network.MultiSession + ' of them were in more than one session, so the Players column can add up to more. Counts include spectators._'+$A+$A)
     }
 
     # --- Shutdowns ---
@@ -1127,14 +1161,16 @@ function New-ServerLogReport {
     # three ways. LogOpen / FirstEntryText / LastEntryText are still collected and still feed the
     # frontmatter; only the dashboard rows are gone. ('Log session closed' was dropped earlier for
     # a different reason: rotated logs carry no 'Log file closed' marker, so it was always blank.)
+    $uniqueText = '' + $n.UniquePlayers + $(if ($n.SpectatorOnly -gt 0) { ' (' + $n.SpectatorOnly + ' only spectated)' } else { '' })
+    $peakText   = '' + $n.PeakConcurrent + ' (' + ($n.PeakConcurrent - $n.PeakSpectators) + ' + ' + $n.PeakSpectators + ')'
     $dashRows = @(
         ,@('Log covers',                            (Format-MdCell $Digest.SpanText))
         ,@('Log lines',                             [string]$Digest.LineCount)
         ,@('Maps played',                           [string]$Digest.Maps.Count)
         ,@('Connection attempts (open / close)',    ('' + $n.Opens + ' / ' + $n.Closes))
         ,@('Player connects (incl. map reloads)',   ('' + $n.PlayerSessions + (& $deltaTag ($td ? $td.PlayerSessions : $null))))
-        ,@('Unique players',                        [string]$n.UniquePlayers)
-        ,@('Peak concurrent players',               [string]$n.PeakConcurrent)
+        ,@('Unique players (incl. spectators)',     $uniqueText)
+        ,@('Peak concurrent (players + spectators)', $peakText)
         ,@('Unique client IPs',                     ('' + $n.UniqueIPs + (& $deltaTag ($td ? $td.UniqueIPs : $null))))
         ,@('Hard errors',                           ('' + ([int]$Digest.ErrorTotal) + (& $deltaTag ($td ? $td.Errors : $null))))
         ,@('Warnings',                              ('' + ([int]$Digest.WarningTotal) + (& $deltaTag ($td ? $td.Warnings : $null))))
@@ -1208,15 +1244,16 @@ function New-ServerLogReport {
     $null = $sb.Append('## Players & Connections'+$A+$A)
     $null = $sb.Append('> [!info] ' + (Format-MdCell ([string]$Analysis.network_assessment)) + $A+$A)
     $null = $sb.Append('- Connection attempts (open / close): **' + $n.Opens + ' / ' + $n.Closes + '**  _(includes server-browser pings)_'+$A)
-    $null = $sb.Append('- Player connects: **' + $n.PlayerSessions + '** across **' + $n.UniquePlayers + '** unique players over **' + $Digest.MapRounds + '** map rounds'+$A)
-    $null = $sb.Append('- Peak concurrent players: **' + $n.PeakConcurrent + '**'+$A)
+    $null = $sb.Append('- Player connects: **' + $n.PlayerSessions + '** across **' + $n.UniquePlayers + '** unique players' + $(if ($n.SpectatorOnly -gt 0) { ' (' + $n.SpectatorOnly + ' only spectated)' } else { '' }) + ' over **' + $Digest.MapRounds + '** map rounds'+$A)
+    $null = $sb.Append('- Peak concurrent: **' + $n.PeakConcurrent + '** (' + ($n.PeakConcurrent - $n.PeakSpectators) + ' playing, ' + $n.PeakSpectators + ' spectating)'+$A)
     $null = $sb.Append('- Unique client IPs: **' + $n.UniqueIPs + '**'+$A)
     $null = $sb.Append('- Timeout lines: **' + $n.Timeouts + '**, disconnect lines: **' + $n.Disconnects + '**'+$A+$A)
     $null = $sb.Append('> [!note] In UT99 each map change makes clients reconnect, so a **connect** counts every (re)join — a fresh connect on every map travel, plus any mid-game rejoins. A player present all evening therefore racks up many connects. "Total time" is the meaningful engagement measure; a high connect count with normal session length is healthy, not churn.'+$A+$A)
 
     $players = @($Digest.Players)
     if ($players.Count -gt 0) {
-        $fmtDur = { param($sec) $s=[int]$sec; if ($s -ge 3600) { '{0}h{1:d2}m' -f [int]($s/3600), [int](($s%3600)/60) } elseif ($s -ge 60) { '{0}m{1:d2}s' -f [int]($s/60), ($s%60) } else { "${s}s" } }
+        # Floor, not [int]: the cast rounds to nearest, so 117 min read as '2h57m' (see Format-Span).
+        $fmtDur = { param($sec) $s=[int]$sec; $fl=[math]::Floor($s/60); if ($s -ge 3600) { '{0}h{1:00}m' -f [math]::Floor($s/3600), ($fl%60) } elseif ($s -ge 60) { '{0}m{1:00}s' -f $fl, ($s%60) } else { "${s}s" } }
         $colHeaders = @('Player','Connects','Avg session','Total time','IPs','First seen')
         $colAligns  = @('L','R','R','R','R','L')
         $rows = foreach ($p in ($players | Select-Object -First 30)) {
