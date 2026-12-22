@@ -118,6 +118,7 @@ Run a day by hand: `& ".\_system\Bin\UT99 ServerLog Analyzer.ps1" -NoFetch -Date
 | Change what the AI is told | the system-prompt here-string in `Invoke-ServerLogAnalysis`, and `ConvertTo-DigestText` |
 | Add or reorder a report section | `New-ServerLogReport` |
 | Hide a recurring finding | `Config.SuppressedFindingsMaps` / `SuppressedFindingsPatterns` |
+| Change which findings count as having an impact | the IMPACT rules in the `Invoke-ServerLogAnalysis` prompt, and `Test-HiddenFinding` |
 | Change the fetch or archive rules | `Get-RemoteSessionLog`, `Save-SessionArchive` |
 | Change the trend baseline / NEW detection | `Get-Trend` |
 | Change the schedule | `Register-DailyTask.ps1` |

@@ -44,7 +44,11 @@ The report contains:
   against the most recent **earlier** report, so re-running an old day still compares backwards.
 - **Changes Since Last Run** — brand-new and resolved issue signatures.
 - **Findings** — severity-ranked (`Critical`/`High`/`Medium`/`Low`), each with evidence,
-  root cause, and a proposed solution, using Obsidian callouts. Two config lists drop findings
+  root cause, what it **Affects**, and a proposed solution, using Obsidian callouts. Only findings
+  with a real effect on gameplay, performance, game logic, stability or security are shown.
+  Cosmetic issues and log noise are left out: a line says how many, and their titles are in the
+  run log. The AI decides the label; a finding with no valid label, or rated High or Critical, is
+  always shown. Recommendations are not filtered. In addition, two config lists drop findings
   from this section (and this section only — they can still surface in Recommendations):
   `SuppressedFindingsMaps` for chronic, already-known map-authoring issues, and
   `SuppressedFindingsPatterns` for whole topics, currently client-side skins.

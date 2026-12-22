@@ -145,6 +145,14 @@ morning run over the previous night's rotated log is named for the session it co
   package/version. Plus a tag histogram and network counters (opens/closes/unique IPs/timeouts).
 - The server's own logs are **never deleted** — every fetch is a plain `get`, download-only.
 - Player IPs (PII) are counted, not sent verbatim to the API.
+- **Findings impact filter (`Test-HiddenFinding`, 2026-12-22, user decision):** the model labels each
+  finding's `impact` as gameplay, performance, game logic, stability, security or none, under the
+  IMPACT rules in the `Invoke-ServerLogAnalysis` system prompt. `New-ServerLogReport` hides `none`,
+  prints how many were hidden, and logs their titles (`Finding hidden (no impact): …`). It fails
+  visible: a missing or unknown label, or a High/Critical rating, keeps the finding. Severity
+  alone cannot drive this; the model rated the same cosmetic error Low on some days and Medium on
+  others. To correct a misjudged signature, edit the IMPACT rules. Recommendations are deliberately
+  not filtered. This runs after the two suppression lists below, whose drops are not counted.
 - **Findings suppression (`Config.SuppressedFindingsMaps` + `Config.SuppressedFindingsPatterns`):**
   in `New-ServerLogReport`, before rendering `## Findings`, the two lists are unioned into one
   regex and any finding whose title/evidence/root_cause/solution text matches is dropped from that
@@ -185,8 +193,8 @@ morning run over the previous night's rotated log is named for the session it co
   diagnostics, not anti-cheat output. **GOTCHA:** keep the skip (`$isDiag`) ahead of the anti-cheat
   keyword check. DET lines carry `rejects=` and PRED-SWITCH says `reject`, so both match `\breject`
   and would flood the Anti-Cheat table. `Get-Trend` also leaves these out of the resolved list,
-  because older history entries still hold them. IG+ script errors (e.g. `bbPlayer.Died`) and real
-  kick/ban/mismatch lines are still reported. Do not re-add the per-player summary or its flags
+  because older history entries still hold them. IG+ script errors still reach the recurring tables,
+  and Findings if they have a real effect; real kick/ban/mismatch lines are still reported. Do not re-add the per-player summary or its flags
   unless asked; the old code (`Add-NetStat`, `Get-NetStatSummary`) is in git before `62ce6c1`.
 - **Angle brackets (`Protect-MdAngleBrackets`, added 2026-11-17):** the whole report string is passed
   through it just before `Set-Content`. Outside backtick spans, any `<` followed by a letter or `/`
