@@ -10,6 +10,7 @@
 | 7    | NFO support message (3 questions)                  | Deferred 2026-11-12 — draft ready                |
 | 16   | AI summary no longer calls the log span uptime     | Open — waiting on a multi-session report         |
 | 17   | AI summary quotes the day's unique player total    | Open — waiting on a multi-session report         |
+| 18   | Findings filter hides only cosmetic issues         | Open — check over the next few reports           |
 
 ## VERIFY
 
@@ -20,6 +21,10 @@
 17. AI summary's unique player count, checked on the same report. **Pass:** it matches "Unique players"
     in the Health Dashboard, not one session's row. **If 16 or 17 fails:** tighten the system prompt
     in `Invoke-ServerLogAnalysis`.
+18. Findings impact filter. For the next few reports, compare the "cosmetic findings not shown" count
+    with the `Finding hidden (no impact)` titles in `_system\Runlogs\`. **Pass:** nothing that affects
+    play or the server was hidden, and nothing cosmetic is shown. **If it fails:** adjust the IMPACT
+    rules in the `Invoke-ServerLogAnalysis` prompt.
 
 ## WATCH
 

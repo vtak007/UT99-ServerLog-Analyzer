@@ -229,7 +229,12 @@ See `CLAUDE.md` for project-specific details.
 
 - **No IG+ JITTER/DET/PRED-SWITCH analysis in the report (user decision 2026-12-22).** This covers
   Findings, Anti-Cheat, Recommendations and the former IG+ Net & Detection Summary. Do not
-  re-propose it. IG+ script errors (`bbPlayer.Died Accessed None`) stay in Findings "for now".
+  re-propose it. IG+ script errors appear in Findings only when they have a real effect (next entry).
+- **Findings shows only issues with a real effect (user decision 2026-12-22).** Gameplay, performance,
+  game logic, stability or security; cosmetic and minor issues are discarded. Recommendations stay
+  unfiltered "for the time being". Known no-impact: `NexgenPlayerLookup.notifyEvent` `Receiver` and
+  IG+ `bbPlayer.Died` `Weapon`. Known gameplay: IG+ `ST_UT_FlakCannon` `SpawnServerChunksAt` /
+  `SpawnServerSlugAt` (shots that fail to spawn).
 - **IG+ source for the server's build (found 2026-11-30).** The server runs
   `InstaGibPlus_next-netcode-6fb37fce`, which is commit `6fb37fce` (2026-11-26) on the
   `next-netcode` branch of **github.com/rxut/InstaGibPlus**, a fork in Deaod/InstaGibPlus's
@@ -420,6 +425,11 @@ See `CLAUDE.md` for project-specific details.
 
 Newest first. Format: `- YYYY-MM-DD — what changed`.
 
+- 2026-12-22 — `feat/findings-impact-filter`: findings the model marks as having no impact are hidden,
+  with a count in the report and titles in the run log; each shown finding has an **Affects** line.
+  Tested with live API calls into a scratch folder: 12-13 (1 shown, 5 hidden), 12-19 (1, 2) and
+  12-21 (0, 2). The 12-13 and 12-19 summaries also used the right logged time and unique player
+  total (open items 16 and 17, still to confirm on a production report).
 - 2026-12-22 — `fix/player-counts`: peak, connects and total time count people, not connections;
   peak and unique players show the spectator share; a line under the Sessions table and the API
   digest give the day's unique total; Players table durations no longer round up; the 30-row limit

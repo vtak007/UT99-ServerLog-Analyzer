@@ -345,6 +345,13 @@ function Format-Span {
     if ($Span.TotalHours -ge 1) { '{0}h {1}m' -f [math]::Floor($Span.TotalHours), $Span.Minutes } else { '{0}m' -f [math]::Floor($Span.TotalMinutes) }
 }
 
+function Test-HiddenFinding {
+    # True only when the model explicitly says the finding affects nothing. A missing or unknown
+    # label, or a Critical/High rating that contradicts 'none', keeps the finding visible.
+    param($Finding)
+    ([string]$Finding.impact).Trim() -eq 'none' -and [string]$Finding.severity -notin @('Critical','High')
+}
+
 function Get-WarningSignature {
     param([string]$Msg)
     $s = $Msg
@@ -919,6 +926,9 @@ For EACH distinct problem, anomaly, or noteworthy pattern, produce a finding wit
 - evidence: the signature(s)/counts it is based on
 - count: total occurrences (int, 0 if unknown)
 - root_cause: the most likely underlying cause, in UT99/OldUnreal terms
+- effect: one sentence on what players or the server would actually notice, or "None"
+- impact: what that effect touches, exactly one of gameplay, performance, game logic,
+  stability, security, none (see IMPACT below)
 - solution: a concrete, actionable fix the admin can apply
 
 Guidance specific to this stack:
@@ -948,6 +958,21 @@ Guidance specific to this stack:
   log or downtime; the log cannot tell which.
 - Do NOT invent problems that are not supported by the digest. If the log is healthy, say so.
 
+IMPACT decides whether the admin sees a finding: those marked "none" are hidden.
+- gameplay: play itself is wrong, e.g. a weapon's shots, damage, pickups, movement or a map's
+  playability. A projectile that fails to spawn is gameplay.
+- performance: measurable server slowdown or lag caused by the server.
+- game logic: scoring, match flow, map rotation, voting or player state goes wrong.
+- stability: crashes, hard errors, failed startups.
+- security: kicks, bans, cheats, exploits, integrity mismatches.
+- none: everything else. That covers cosmetic issues (skins, textures, sounds, on-screen
+  graphics), log noise, and script errors the game recovers from with no effect anyone notices.
+Use a value other than none only when the digest and the code path support a specific, real
+effect. "Could cause", "may indicate", "worth monitoring" and being a NEW signature are not
+effects: mark those none. A finding marked none is Low severity.
+Known none on this server: NexgenPlayerLookup.notifyEvent Accessed None 'Receiver' (a lookup reply
+to a player who already left) and IG+ bbPlayer.Died Accessed None 'Weapon' (the player is dead).
+
 Rate overall severity conservatively. Order findings most-severe first.
 
 Output ONLY a single JSON object, no prose, no markdown fences. Schema:
@@ -956,7 +981,8 @@ Output ONLY a single JSON object, no prose, no markdown fences. Schema:
   "overall_status": "Healthy | Minor Issues | Needs Attention | Critical",
   "findings": [
     {"severity":"Medium","category":"Script Error","title":"...","evidence":"...",
-     "count":0,"root_cause":"...","solution":"..."}
+     "count":0,"root_cause":"...","effect":"...","impact":"gameplay | performance | game logic | stability | security | none",
+     "solution":"..."}
   ],
   "network_assessment": "1-3 sentences on connection stability",
   "anticheat_assessment": "1-3 sentences on ACE/IG+/integrity",
@@ -1218,8 +1244,14 @@ function New-ServerLogReport {
             $text -notmatch $suppressPattern
         })
     }
+    # Drop findings that affect nothing (cosmetic, log noise). Their number is shown and their
+    # titles go to the run log, so the filter's choices can be checked.
+    $hidden   = @($findings | Where-Object { Test-HiddenFinding $_ })
+    $findings = @($findings | Where-Object { -not (Test-HiddenFinding $_) })
+    foreach ($h in $hidden) { Write-RunLog INFO "Finding hidden (no impact): $($h.title)" }
+    $hiddenText = if ($hidden.Count -gt 0) { '_' + $hidden.Count + ' cosmetic finding' + $(if ($hidden.Count -ne 1) { 's' } else { '' }) + ' not shown._' + $A+$A } else { '' }
     if ($findings.Count -eq 0) {
-        $null = $sb.Append('> [!success] No issues were flagged for this session.'+$A+$A)
+        $null = $sb.Append('> [!success] Nothing affecting gameplay, performance, game logic, stability or security was flagged.'+$A+$A)
     } else {
         $sorted = $findings | Sort-Object @{ Expression = { $so = $sevOrder[[string]$_.severity]; if ($null -eq $so) { 9 } else { $so } } }, @{ Expression = { -1 * [int]$_.count } }
         $i = 0
@@ -1233,6 +1265,7 @@ function New-ServerLogReport {
             $null = $sb.Append('> [!' + $co + '] ' + $sev.ToUpper() + $cat + $cnt + $A)
             if ($f.evidence)   { $null = $sb.Append('> **Evidence:** ' + (Format-MdCell ([string]$f.evidence)) + $A) }
             if ($f.root_cause) { $null = $sb.Append('> **Root cause:** ' + (Format-MdCell ([string]$f.root_cause)) + $A) }
+            if ($f.impact)     { $null = $sb.Append('> **Affects:** ' + (Format-MdCell ([string]$f.impact + $(if ($f.effect) { ' — ' + $f.effect } else { '' }))) + $A) }
             $null = $sb.Append($A)
             if ($f.solution) {
                 $null = $sb.Append('> [!tip] Proposed solution'+$A)
@@ -1241,6 +1274,8 @@ function New-ServerLogReport {
             }
         }
     }
+
+    $null = $sb.Append($hiddenText)
 
     # --- Network & players ---
     $null = $sb.Append('## Players & Connections'+$A+$A)
